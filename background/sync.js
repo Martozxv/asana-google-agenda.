@@ -1,0 +1,1190 @@
+// Cycle de synchronisation, toutes les minutes et peu après une modification
+// faite dans Google Agenda :
+// - tâches des projets cochés avec « Agenda » et sans GCAL-ID → événement créé (task-events.js) ;
+// Puis, pour les paires déjà liées seulement :
+// - date de début de l'événement ↔ échéance de la tâche, dans les deux sens ;
+// - valeur « Agenda » d'une tâche liée modifiée → événement déplacé (events.move) ;
+// - nom, description et état « terminée » de la tâche → titre et description
+//   de l'événement (Asana → Google uniquement) ;
+// - durée de l'événement → champ numérique « Durée » de la tâche, en heures,
+//   quand elle change dans Google (Google → Asana uniquement) ;
+// - élément lié supprimé d'un côté → commentaire (Asana) ou note (Google), signalé dans la popup.
+// - tâches à déplacer (série liée passée à un autre projet ou une autre
+//   section depuis Google Agenda, file pendingTaskMoves, calendar-tasks.js) ;
+// - séries liées (calendar-tasks.js) : tâches des occurrences qui entrent dans
+//   l'horizon de 4 semaines.
+// La correspondance se fait uniquement par la ligne GCAL-ID de la tâche et
+// l'identifiant d'événement enregistré, jamais par titre.
+//
+// Occurrences d'événements récurrents : chaque paire est liée à une seule
+// occurrence (identifiant « <série>_<début d'origine> ») ; une modification
+// d'un côté ne touche que cette occurrence (Google en fait une exception). Si
+// l'heure de toute la série change, Google renumérote les occurrences : une
+// occurrence introuvable alors que la série existe est rattachée à
+// l'occurrence du même jour (locateOccurrence) au lieu d'être signalée supprimée.
+//
+// Stockage (chrome.storage.local) :
+//   pairs { [taskGid]: { eventId, calendarId, projectGid, workspaceGid, name,
+//                        sectionGid? (section choisie depuis Google Agenda),
+//                        synced: { date, agendaOptionGid, name, completed, notesHash, duration } | null,
+//                        (dernier état commun ; name/completed/notesHash/duration absents = à mémoriser ;
+//                        duration : durée de l'événement en minutes, null pour toute la journée)
+//                        seriesId?, originalStart? (occurrence : série et début d'origine),
+//                        pendingDeletion?: { side, since }, broken?: { side, at, message } } }
+//   seriesLinks       séries liées (voir calendar-tasks.js)
+//   lastSyncCycleAt   début du dernier passage complet (ms)
+//   lastSync          { at, updates } affiché dans la popup
+
+const SYNC_ALARM = 'sync-cycle';
+const SYNC_PERIOD_MINUTES = 1;
+// Marge pour le décalage d'horloge entre le PC, Google et Asana.
+const SYNC_CLOCK_MARGIN_MS = 10 * 60 * 1000;
+// Fenêtre maximale de recherche des modifications (premier passage, longue
+// coupure) : borne la durée d'un passage.
+const SYNC_MAX_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+// Vérification complète de toutes les paires (tâche déplacée hors de son
+// projet, tâche supprimée…) : toutes les 30 minutes.
+const SYNC_FULL_CHECK_MS = 30 * 60 * 1000;
+// Une suppression n'est traitée que si elle se confirme au moins 2 minutes plus
+// tard (laisse le temps d'un « Annuler »).
+const SYNC_DELETION_CONFIRM_MS = 2 * 60 * 1000;
+// Champs personnalisés : « Agenda » (choix) et « Durée » (nombre, repéré par son nom).
+const TASK_SYNC_FIELDS = 'name,notes,completed,due_on,due_at,modified_at,workspace,memberships.project.gid,custom_fields.gid,custom_fields.enum_value.gid,'
+  + 'custom_fields.name,custom_fields.resource_subtype,custom_fields.format,custom_fields.precision';
+
+// Erreur durable (projet supprimé, accès retiré…) : réessayer au passage
+// suivant ne servirait à rien, elle ne doit pas bloquer le point de reprise.
+function isPermanentError(error) {
+  return [400, 402, 403, 404, 410].includes(error.status);
+}
+
+// Toutes les écritures de « pairs » (création depuis Google Agenda et cycle)
+// passent par ce verrou.
+let pairsLock = Promise.resolve();
+
+function withPairsLock(task) {
+  const run = pairsLock.then(task);
+  pairsLock = run.catch(() => {});
+  return run;
+}
+
+// Dernière mention « GCAL-ID: <id> » de la description. Volontairement pas
+// limitée au début de ligne : le passage du texte enrichi au texte brut
+// d'Asana ne doit pas faire perdre la liaison.
+function parseGcalId(notes) {
+  const matches = [...(notes || '').matchAll(/GCAL-ID:\s*([A-Za-z0-9_]+)/g)];
+  return matches.length ? matches.at(-1)[1] : null;
+}
+
+// --- Titre et description (Asana → Google) -------------------------------------
+
+const COMPLETED_PREFIX = '✓ ';
+
+function eventTitleForTask(task) {
+  return task.completed ? `${COMPLETED_PREFIX}${task.name}` : task.name;
+}
+
+function withoutGcalId(notes) {
+  return (notes || '').replace(/[ \t]*GCAL-ID:\s*[A-Za-z0-9_]+[ \t]*/g, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// Description de l'événement : celle de la tâche sans la ligne GCAL-ID, ni les
+// lignes « Lieu » et « Visio » ajoutées depuis Google Agenda qui reprennent des
+// champs que l'événement a déjà.
+function eventDescriptionFromTask(notes, event) {
+  const lines = withoutGcalId(notes).split('\n');
+  const location = event.location ? `Lieu : ${event.location}` : null;
+  const videoLink = eventVideoLink(event);
+  const video = videoLink ? `Visio : ${videoLink}` : null;
+  while (lines.length && (lines[0] === location || lines[0] === video)) lines.shift();
+  return lines.join('\n').trim();
+}
+
+// Empreinte de la description (évite de stocker le texte de chaque tâche).
+async function hashText(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].slice(0, 12).map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// --- Dates ------------------------------------------------------------------
+
+// À la minute près : Asana et Google n'arrondissent pas les secondes de la
+// même façon, ce qui ne doit pas passer pour un changement de date.
+function toMinuteIso(value) {
+  const ms = Date.parse(value);
+  return new Date(ms - (ms % 60000)).toISOString();
+}
+
+function dateFromTask(task) {
+  if (task.due_at) return { kind: 'dateTime', value: toMinuteIso(task.due_at) };
+  if (task.due_on) return { kind: 'date', value: task.due_on };
+  return null;
+}
+
+function dateFromEvent(event) {
+  if (event.start?.dateTime) return { kind: 'dateTime', value: toMinuteIso(event.start.dateTime) };
+  if (event.start?.date) return { kind: 'date', value: event.start.date };
+  return null;
+}
+
+function dateKey(date) {
+  return date ? `${date.kind}:${date.value}` : 'none';
+}
+
+// Début d'origine d'une occurrence (inchangé si l'occurrence seule est déplacée).
+function occurrenceStartOf(event) {
+  return event.originalStartTime?.dateTime || event.originalStartTime?.date || null;
+}
+
+// À défaut, la fin de l'identifiant de l'occurrence : « _20261012T140000Z »
+// (UTC) ou « _20261012 » (toute la journée).
+function occurrenceStartFromId(eventId) {
+  const match = /_(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z)?$/.exec(eventId || '');
+  if (!match) return null;
+  const [, year, month, day, hours, minutes, seconds] = match;
+  return hours ? `${year}-${month}-${day}T${hours}:${minutes}:${seconds}Z` : `${year}-${month}-${day}`;
+}
+
+// Jour (AAAA-MM-JJ) d'un début, dans le fuseau de la série.
+function localDay(start, timeZone) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(start)) return start;
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(new Date(start));
+      const part = (type) => parts.find((entry) => entry.type === type).value;
+      return `${part('year')}-${part('month')}-${part('day')}`;
+    } catch (error) {
+      // Fuseau inconnu : date telle qu'écrite par Google.
+    }
+  }
+  return String(start).slice(0, 10);
+}
+
+// Champs d'une paire liée à une occurrence d'événement récurrent.
+function occurrenceFields(event) {
+  return event.recurringEventId
+    ? { seriesId: event.recurringEventId, originalStart: occurrenceStartOf(event) || occurrenceStartFromId(event.id) }
+    : {};
+}
+
+// Début d'une série (son événement principal). Chaque paire d'occurrence note
+// celui qui correspondait à son identifiant (seriesStart) : si toute la série
+// change d'heure, l'écart donne l'occurrence de remplacement.
+function seriesStartOf(master) {
+  return master.start?.dateTime || master.start?.date || null;
+}
+
+// Décalage de toute la série depuis que l'identifiant de la paire était valide
+// (ms) ; null si son début d'alors n'est pas connu (paire plus ancienne).
+function seriesShift(pair, master) {
+  const now = seriesStartOf(master);
+  return pair.seriesStart && now ? Date.parse(now) - Date.parse(pair.seriesStart) : null;
+}
+
+// Occurrence qui remplace celle d'une paire dont l'identifiant a disparu (Google
+// renumérote les occurrences quand l'heure de toute la série change) : l'ancien
+// début d'origine décalé comme la série (à une heure près, pour un changement
+// d'heure été/hiver entre les deux), ou à défaut une occurrence du même jour
+// (fuseau de la série). Jamais une occurrence annulée ou déjà liée (`linked`).
+function renumberedOccurrence(pair, master, instances, linked) {
+  const start = pair.originalStart || occurrenceStartFromId(pair.eventId);
+  if (!start || !master.recurrence) return null;
+  const origin = (instance) => occurrenceStartOf(instance) || instance.start?.dateTime || instance.start?.date;
+  const candidates = instances.filter((instance) => instance.status !== 'cancelled' && !linked.has(instance.id));
+  const shift = seriesShift(pair, master);
+  if (shift !== null) {
+    const expected = Date.parse(start) + shift;
+    let best = null;
+    for (const instance of candidates) {
+      const gap = Math.abs(Date.parse(origin(instance)) - expected);
+      if (gap <= 60 * 60 * 1000 && (!best || gap < best.gap)) best = { instance, gap };
+    }
+    return best ? best.instance : null;
+  }
+  const timeZone = master.start?.timeZone || null;
+  const day = localDay(start, timeZone);
+  return candidates.find((instance) => localDay(origin(instance), timeZone) === day) || null;
+}
+
+function addDays(isoDate, days) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function taskDueFromDate(date) {
+  return date.kind === 'dateTime' ? { due_at: date.value } : { due_on: date.value };
+}
+
+// Nouvelle date de l'événement en gardant sa durée ; une échéance sans heure
+// donne un événement sur toute la journée.
+function eventTimesFromDate(date, event) {
+  if (date.kind === 'dateTime') {
+    const start = Date.parse(date.value);
+    const duration = event.start?.dateTime && event.end?.dateTime
+      ? Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime)
+      : 60 * 60 * 1000;
+    const timeZone = event.start?.timeZone ? { timeZone: event.start.timeZone } : {};
+    return {
+      start: { dateTime: new Date(start).toISOString(), date: null, ...timeZone },
+      end: { dateTime: new Date(start + duration).toISOString(), date: null, ...timeZone },
+    };
+  }
+  const days = event.start?.date && event.end?.date
+    ? Math.max(1, Math.round((Date.parse(event.end.date) - Date.parse(event.start.date)) / 86400000))
+    : 1;
+  return {
+    start: { date: date.value, dateTime: null, timeZone: null },
+    end: { date: addDays(date.value, days), dateTime: null, timeZone: null },
+  };
+}
+
+// --- Durée (Google → Asana) ------------------------------------------------------
+
+// Durée d'un événement avec heure, en minutes ; toute la journée : null.
+function eventDurationMinutes(event) {
+  if (!event?.start?.dateTime || !event.end?.dateTime) return null;
+  return Math.round((Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime)) / 60000);
+}
+
+function normalizedFieldName(name) {
+  return (name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+}
+
+// Champ numérique « Durée » parmi les champs d'un projet ou d'une tâche : nom
+// « Durée » ou « Duration » (sans tenir compte des accents ni des majuscules),
+// sinon un nom qui commence par « Durée ». Jamais créé par l'extension.
+function durationFieldOf(fields) {
+  const numbers = (fields || []).filter((field) => field?.resource_subtype === 'number');
+  const named = (test) => numbers.find((field) => test(normalizedFieldName(field.name)));
+  return named((name) => name === 'duree' || name === 'duration') || named((name) => name.startsWith('duree')) || null;
+}
+
+// Valeur du champ : des heures (0,25 = 15 min, 1,5 = 1 h 30), à 2 décimales
+// (moins si la précision du champ est moindre, comme Asana l'affiche). Un champ
+// au format « durée » d'Asana (suivi du temps) stocke des minutes : vérifié
+// auprès du personnel d'Asana,
+// https://forum.asana.com/t/native-time-tracking-read-data/261390 (30 nov. 2022).
+function durationFieldValue(field, minutes) {
+  if (field.format === 'duration') return minutes;
+  const decimals = Number.isInteger(field.precision) ? Math.min(2, Math.max(0, field.precision)) : 2;
+  return Math.round((minutes / 60) * 10 ** decimals) / 10 ** decimals;
+}
+
+// --- Accès aux éléments liés ---------------------------------------------------
+
+function eventPath(calendarId, eventId) {
+  return `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
+}
+
+async function getEventOrNull(calendarId, eventId) {
+  try {
+    return await googleRequest('GET', eventPath(calendarId, eventId));
+  } catch (error) {
+    if (error.status === 404 || error.status === 410) return null;
+    throw error;
+  }
+}
+
+// Retrouve l'événement : dans son agenda, sinon dans un autre (déplacé depuis
+// Google Agenda). null s'il a été supprimé. otherCalendars: false limite la
+// recherche à son agenda (suppression en attente de confirmation).
+async function locateEvent(pair, listedEvent, { otherCalendars = true } = {}) {
+  // Les listes d'événements sont allégées (id, état, date de modification) :
+  // un événement listé sans ses dates est relu en entier ci-dessous.
+  if (listedEvent && listedEvent.status !== 'cancelled' && listedEvent.start) {
+    return { event: listedEvent, calendarId: pair.calendarId };
+  }
+  if (pair.calendarId) {
+    const event = await getEventOrNull(pair.calendarId, pair.eventId);
+    if (event && event.status !== 'cancelled') return { event, calendarId: pair.calendarId };
+  }
+  if (!otherCalendars) return null;
+  const { googleCalendars = [] } = await chrome.storage.local.get('googleCalendars');
+  for (const calendar of googleCalendars) {
+    if (calendar.id === pair.calendarId) continue;
+    const event = await getEventOrNull(calendar.id, pair.eventId);
+    if (event && event.status !== 'cancelled') return { event, calendarId: calendar.id };
+  }
+  return null;
+}
+
+// --- Occurrences d'événements récurrents -------------------------------------------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Événement principal de la série (lu une fois par passage). null : série supprimée.
+function seriesMaster(pair, context) {
+  if (!context.seriesMasters.has(pair.seriesId)) {
+    const lookup = locateEvent({ eventId: pair.seriesId, calendarId: pair.calendarId }, null);
+    lookup.catch(() => {}); // erreur lue par chaque appelant
+    context.seriesMasters.set(pair.seriesId, lookup);
+  }
+  return context.seriesMasters.get(pair.seriesId);
+}
+
+// Occurrences de la série autour d'un instant (ms). Une requête couvre aussi
+// les 4 semaines suivantes : les paires d'une même série se suivent dans le passage.
+async function seriesInstancesNear(series, seriesId, at, context) {
+  const cached = context.seriesInstances.get(seriesId);
+  if (cached && at - 2 * DAY_MS >= cached.from && at + 2 * DAY_MS <= cached.to) return cached.items;
+  const from = at - 2 * DAY_MS;
+  const to = at + 30 * DAY_MS;
+  const items = await googleGetAll(`${eventPath(series.calendarId, seriesId)}/instances`, {
+    timeMin: new Date(from).toISOString(),
+    timeMax: new Date(to).toISOString(),
+  });
+  context.seriesInstances.set(seriesId, { from, to, items });
+  return items;
+}
+
+// Tâche liée dont l'occurrence a changé d'identifiant : seule sa ligne GCAL-ID
+// change, la mise en forme de la description est conservée.
+async function replaceTaskGcalId(taskGid, oldId, newId) {
+  const task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: 'notes,html_notes' } });
+  const replace = (text) => text.replace(new RegExp(`(GCAL-ID:(?:\\s|&nbsp;)*)${oldId}(?![A-Za-z0-9_])`, 'g'), `$1${newId}`);
+  const html = task.html_notes || '';
+  const body = replace(html) !== html ? { html_notes: replace(html) } : { notes: replace(task.notes || '') };
+  await asanaRequest('PUT', `/tasks/${taskGid}`, { body });
+}
+
+// Occurrence introuvable alors que sa série existe : si Google l'a renumérotée
+// (heure de toute la série changée), la paire et la ligne GCAL-ID de la tâche
+// suivent l'occurrence de remplacement (renumberedOccurrence). Sinon null :
+// l'occurrence a bien été supprimée.
+async function reattachOccurrence(taskGid, pair, series, pairs, context) {
+  const start = pair.originalStart || occurrenceStartFromId(pair.eventId);
+  if (!start || !series.event.recurrence) return null;
+  const linked = new Set(Object.values(pairs).map((other) => other.eventId));
+  const target = Date.parse(start) + (seriesShift(pair, series.event) ?? 0);
+  const instances = await seriesInstancesNear(series, pair.seriesId, target, context);
+  const match = renumberedOccurrence(pair, series.event, instances, linked);
+  if (!match) return null;
+  await replaceTaskGcalId(taskGid, pair.eventId, match.id);
+  pair.eventId = match.id;
+  pair.originalStart = occurrenceStartOf(match) || occurrenceStartFromId(match.id);
+  pair.seriesStart = seriesStartOf(series.event);
+  return { event: match, calendarId: series.calendarId };
+}
+
+// Occurrence liée : cherchée dans l'agenda de sa série (une série change
+// d'agenda d'un bloc), puis rattachée si Google l'a renumérotée. null : supprimée.
+async function locateOccurrence(taskGid, pair, listedEvent, pairs, context) {
+  if (listedEvent && listedEvent.status !== 'cancelled' && listedEvent.start) {
+    return { event: listedEvent, calendarId: pair.calendarId };
+  }
+  if (pair.calendarId) {
+    const event = await getEventOrNull(pair.calendarId, pair.eventId);
+    if (event && event.status !== 'cancelled') return { event, calendarId: pair.calendarId };
+  }
+  const series = await seriesMaster(pair, context);
+  if (!series) return null; // série supprimée : flux de suppression habituel
+  if (series.calendarId !== pair.calendarId) {
+    const event = await getEventOrNull(series.calendarId, pair.eventId);
+    if (event && event.status !== 'cancelled') return { event, calendarId: series.calendarId };
+  }
+  return reattachOccurrence(taskGid, pair, series, pairs, context);
+}
+
+async function agendaOptionOfTask(task, preloadedAgendaFields) {
+  const agendaFields = preloadedAgendaFields || (await chrome.storage.local.get('agendaFields')).agendaFields || {};
+  const entry = agendaFields[task.workspace?.gid];
+  const optionGid = entry
+    ? (task.custom_fields || []).find((field) => field.gid === entry.fieldGid)?.enum_value?.gid ?? null
+    : null;
+  return { optionGid, calendarId: optionGid ? entry.optionToCalendar?.[optionGid] ?? null : null };
+}
+
+// Élément lié introuvable : confirmé à un passage ultérieur, puis commentaire
+// (Asana) ou note (Google), une seule fois, et la paire n'est plus synchronisée.
+async function handleMissingSide(taskGid, pair, side) {
+  // Déjà signalée (commentaire ou note) : jamais une seconde fois.
+  if (pair.broken) return 0;
+  const now = Date.now();
+  if (pair.pendingDeletion?.side !== side) {
+    pair.pendingDeletion = { side, since: now };
+    return 0;
+  }
+  if (now - pair.pendingDeletion.since < SYNC_DELETION_CONFIRM_MS) {
+    pair.pendingDeletion.checkedAt = now;
+    return 0;
+  }
+
+  const name = pair.name || taskGid;
+  let message;
+  if (side === 'event') {
+    await asanaRequest('POST', `/tasks/${taskGid}/stories`, {
+      body: { text: 'L’événement Google Agenda lié à cette tâche a été supprimé. La synchronisation de cette tâche est arrêtée.' },
+    });
+    message = `Tâche « ${name} » : l’événement Google Agenda lié a été supprimé (commentaire ajouté dans Asana).`;
+  } else {
+    const event = pair.calendarId ? await getEventOrNull(pair.calendarId, pair.eventId) : null;
+    if (event && event.status !== 'cancelled') {
+      const note = 'Note : la tâche Asana liée à cet événement a été supprimée. La synchronisation est arrêtée.';
+      await googleRequest('PATCH', eventPath(pair.calendarId, pair.eventId), {
+        body: { description: [event.description, note].filter(Boolean).join('\n\n') },
+      });
+    }
+    message = `Événement lié à « ${name} » : la tâche Asana a été supprimée (note ajoutée dans l’événement).`;
+  }
+  delete pair.pendingDeletion;
+  pair.broken = { side, at: new Date(now).toISOString(), message };
+  await logError('Synchronisation', message);
+  return 1;
+}
+
+// --- Une paire --------------------------------------------------------------------
+
+// `context` : réglages du passage et mémoire des séries lues pendant ce passage
+// ({ agendaFields, checkedProjects, seriesMasters, seriesInstances }).
+async function syncPair(taskGid, candidate, pairs, context) {
+  const { agendaFields, checkedProjects } = context;
+  let pair = pairs[taskGid];
+
+  let task = candidate.task;
+  if (!task) {
+    try {
+      task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: TASK_SYNC_FIELDS } });
+    } catch (error) {
+      if (error.status === 404 && pair) return handleMissingSide(taskGid, pair, 'task');
+      throw error;
+    }
+  }
+
+  const eventId = parseGcalId(task.notes);
+  if (!eventId) {
+    // Ligne GCAL-ID retirée : liaison rompue (signalée dans la popup), et la
+    // tâche ne recrée pas d'événement d'elle-même.
+    if (pair && !pair.broken) {
+      const message = `Tâche « ${task.name} » : ligne GCAL-ID retirée, elle n’est plus synchronisée.`;
+      pair.broken = { side: 'unlinked', at: new Date().toISOString(), message };
+      await logError('Synchronisation', message);
+    }
+    return 0;
+  }
+  if (!pair || pair.eventId !== eventId) {
+    // Paire découverte dans un projet coché (créée ailleurs) : pas encore d'état commun.
+    pair = { eventId, calendarId: null, projectGid: candidate.projectGid ?? pair?.projectGid ?? null, synced: null };
+    pairs[taskGid] = pair;
+  }
+  pair.name = task.name;
+  pair.workspaceGid = task.workspace?.gid ?? pair.workspaceGid;
+  // Tâche déplacée vers un autre projet : ses modifications sont cherchées là.
+  const memberProjects = (task.memberships || []).map((membership) => membership.project?.gid).filter(Boolean);
+  if (memberProjects.length && !memberProjects.includes(pair.projectGid)) {
+    pair.projectGid = memberProjects.find((gid) => checkedProjects.has(gid)) || memberProjects[0];
+  }
+
+  const listed = candidate.listed?.calendarId === pair.calendarId ? candidate.listed.event : null;
+  // Événement déjà introuvable partout, suppression pas encore confirmable :
+  // seul son agenda est relu ; la recherche dans tous les agendas est refaite
+  // au moment de confirmer (un déplacement est alors encore repéré).
+  const awaitingDeletion = pair.pendingDeletion?.side === 'event'
+    && Date.now() - pair.pendingDeletion.since < SYNC_DELETION_CONFIRM_MS;
+  const located = pair.seriesId
+    ? await locateOccurrence(taskGid, pair, listed, pairs, context)
+    : await locateEvent(pair, listed, { otherCalendars: !awaitingDeletion });
+  if (!located) {
+    // Versions vues : l'événement annulé, encore listé quelques minutes, n'est
+    // pas retraité à chaque passage ; la confirmation suit sa propre cadence
+    // (étape 2 du cycle). Un événement restauré change de version.
+    candidate.processed = { task: task.modified_at ?? null, event: candidate.listed?.event.updated ?? null };
+    return handleMissingSide(taskGid, pair, 'event');
+  }
+  delete pair.pendingDeletion; // réapparu (suppression annulée)
+  let { event, calendarId } = located;
+  pair.calendarId = calendarId;
+  // Occurrence d'une série (y compris liée seule ou avant cette version) :
+  // série et début d'origine mémorisés pour la retrouver si Google la renumérote.
+  if (event.recurringEventId) {
+    Object.assign(pair, occurrenceFields(event));
+    // Toute la série a changé et l'identifiant de l'occurrence est toujours
+    // valable : le début actuel de la série lui correspond.
+    if (candidate.forced === 'series') {
+      const series = await seriesMaster(pair, context);
+      if (series) pair.seriesStart = seriesStartOf(series.event);
+    }
+  }
+  let updates = 0;
+
+  // « Agenda » modifié dans Asana → l'événement change d'agenda.
+  const agenda = await agendaOptionOfTask(task, agendaFields);
+  if (pair.synced && agenda.optionGid !== pair.synced.agendaOptionGid
+    && agenda.calendarId && agenda.calendarId !== calendarId) {
+    if (event.recurringEventId) {
+      // Google ne déplace pas une occurrence seule dans un autre agenda.
+      if (pair.notice !== 'occurrence-agenda') {
+        pair.notice = 'occurrence-agenda';
+        await logError('Synchronisation', `Tâche « ${task.name} » : l’événement lié est une occurrence d’une série, il ne change pas d’agenda depuis Asana (déplacez toute la série dans Google Agenda).`);
+      }
+    } else {
+      event = await googleRequest('POST', `${eventPath(calendarId, event.id)}/move`, {
+        query: { destination: agenda.calendarId },
+      });
+      calendarId = pair.calendarId = agenda.calendarId;
+      updates++;
+    }
+  }
+
+  // Nom, état « terminée » et description : reportés dans Google seulement
+  // quand ils ont changé dans Asana depuis le dernier passage. Sans état
+  // mémorisé (paire existante avant cette version), ils sont d'abord mémorisés
+  // sans rien modifier.
+  const notesHash = await hashText(withoutGcalId(task.notes));
+  const previous = pair.synced;
+  if (previous && previous.name !== undefined) {
+    const patch = {};
+    const title = eventTitleForTask(task);
+    if ((task.name !== previous.name || Boolean(task.completed) !== previous.completed) && event.summary !== title) {
+      patch.summary = title;
+    }
+    if (notesHash !== previous.notesHash) {
+      const description = eventDescriptionFromTask(task.notes, event);
+      if ((event.description || '') !== description) patch.description = description;
+    }
+    if (Object.keys(patch).length) {
+      event = await googleRequest('PATCH', eventPath(calendarId, event.id), { body: patch });
+      updates++;
+    }
+  }
+
+  // Durée (Google → Asana) : écrite seulement quand la durée de l'événement a
+  // changé depuis le dernier passage ; une valeur saisie à la main dans Asana
+  // reste tant que l'événement garde sa durée. Sans état mémorisé (paire
+  // existante avant cette version), la durée est d'abord mémorisée ; sans champ
+  // « Durée » dans le projet, rien n'est fait.
+  const eventMinutes = eventDurationMinutes(event);
+  let durationValue = null;
+  if (previous && previous.duration !== undefined && eventMinutes !== null && eventMinutes !== previous.duration) {
+    const field = durationFieldOf(task.custom_fields);
+    if (field) durationValue = { [field.gid]: durationFieldValue(field, eventMinutes) };
+  }
+
+  // Dates : le côté qui a changé depuis le dernier état commun l'emporte ; si
+  // les deux ont changé (ou sans état commun), la modification la plus récente.
+  const taskDate = dateFromTask(task);
+  const eventDate = dateFromEvent(event);
+  const taskKey = dateKey(taskDate);
+  const eventKey = dateKey(eventDate);
+  let syncedKey = eventKey;
+  if (taskKey !== eventKey) {
+    const base = pair.synced?.date;
+    const taskChanged = base === undefined || taskKey !== base;
+    const eventChanged = base === undefined || eventKey !== base;
+    let winner;
+    if (taskChanged && !eventChanged) winner = 'task';
+    else if (eventChanged && !taskChanged) winner = 'event';
+    else winner = Date.parse(task.modified_at) > Date.parse(event.updated) ? 'task' : 'event';
+
+    if (winner === 'event' && eventDate) {
+      // Échéance et durée à écrire au même passage : une seule écriture.
+      const body = { ...taskDueFromDate(eventDate), ...(durationValue ? { custom_fields: durationValue } : {}) };
+      await asanaRequest('PUT', `/tasks/${taskGid}`, { body });
+      durationValue = null;
+      updates++;
+    } else if (winner === 'task' && taskDate) {
+      // Tâche liée à toute la série (liaison antérieure aux tâches par
+      // occurrence) : déplacer l'événement principal décalerait toute la
+      // série. Une occurrence, elle, se déplace seule (exception Google).
+      if (event.recurrence && !event.recurringEventId) {
+        if (pair.notice !== 'recurring') {
+          pair.notice = 'recurring';
+          await logError('Synchronisation', `Tâche « ${task.name} » : l’événement lié est récurrent, sa date n’est pas modifiée depuis Asana.`);
+        }
+      } else {
+        await googleRequest('PATCH', eventPath(calendarId, event.id), { body: eventTimesFromDate(taskDate, event) });
+        syncedKey = taskKey;
+        updates++;
+      }
+    }
+    // Échéance retirée d'un côté : rien à reporter, l'autre côté reste tel quel.
+  }
+  if (durationValue) {
+    await asanaRequest('PUT', `/tasks/${taskGid}`, { body: { custom_fields: durationValue } });
+    updates++;
+  }
+
+  pair.synced = {
+    date: syncedKey,
+    agendaOptionGid: agenda.optionGid,
+    name: task.name,
+    completed: Boolean(task.completed),
+    notesHash,
+    duration: eventMinutes,
+  };
+  candidate.processed = { task: task.modified_at ?? null, event: event.updated ?? null };
+  return updates;
+}
+
+// --- Cycle ------------------------------------------------------------------------
+
+// Alarme, bouton « Actualiser » et activité dans Google Agenda demandent un
+// passage ; une demande arrivée pendant qu'un passage attend son tour est
+// couverte par celui-ci (pas d'empilement).
+let queuedSyncCycle = null;
+
+function runSyncCycle() {
+  if (!queuedSyncCycle) {
+    queuedSyncCycle = withPairsLock(() => {
+      queuedSyncCycle = null;
+      return syncCycle();
+    });
+  }
+  return queuedSyncCycle;
+}
+
+// Dernières versions traitées de chaque paire (mémoire du service worker) :
+// avec la marge d'horloge, chaque passage revoit les modifications des 10
+// dernières minutes ; une paire inchangée depuis n'est pas retraitée.
+const processedPairVersions = new Map();
+
+// Projets lus à deux vitesses : le projet affiché dans Asana ou actif
+// récemment à chaque passage (5 s en mode rapide), les autres une fois par
+// minute. Chaque projet garde son propre point de reprise (mémoire du service
+// worker ; au redémarrage, le point de reprise global sert pour tous).
+const HOT_PROJECT_MS = 10 * 60 * 1000;
+const hotProjectsUntil = new Map();
+const projectPolledAt = new Map();
+
+function markProjectHot(projectGid) {
+  if (projectGid) hotProjectsUntil.set(projectGid, Date.now() + HOT_PROJECT_MS);
+}
+
+// Agendas lus de la même façon : chacun a son point de reprise ; un agenda
+// signalé (notification Google sur le serveur) est relu au passage suivant.
+const calendarPolledAt = new Map();
+const dirtyCalendars = new Set();
+
+function markCalendarDirty(calendarId) {
+  if (calendarId) dirtyCalendars.add(calendarId);
+}
+
+// Action dans l'onglet Google Agenda signalée au serveur (sans canal Google
+// pour elle) : tous les agendas ayant des paires sont relus au passage suivant.
+let allCalendarsDirty = false;
+
+function markAllCalendarsDirty() {
+  allCalendarsDirty = true;
+}
+
+// Tâches annoncées par une notification Asana (supprimée, retirée ou ajoutée à
+// un projet) : vérifiées au passage suivant si elles sont liées, sans attendre
+// la vérification complète. Un gid sans paire est oublié sans aucun appel.
+const suspectTasks = new Set();
+
+function markTaskSuspect(taskGid) {
+  if (taskGid) suspectTasks.add(String(taskGid));
+}
+
+// Cadences : dans l'extension, projets calmes une fois par minute et agendas à
+// chaque passage. Le serveur, prévenu par Asana et Google, les espace
+// (self.syncSettings).
+function quietProjectPollMs() {
+  return self.syncSettings?.quietProjectPollMs ?? 60 * 1000;
+}
+
+function quietCalendarPollMs() {
+  return self.syncSettings?.quietCalendarPollMs ?? 0;
+}
+
+// Marge sous ces cadences : un passage planifié qui arrive un peu avant la
+// minute (déclencheur, alarme) relit quand même au lieu d'attendre le suivant.
+const QUIET_POLL_TOLERANCE_MS = 5000;
+
+// Serveur (offre gratuite de Cloudflare, nombre d'appels limité par
+// traitement) : un passage s'arrête avant la limite et reprend juste après
+// (self.syncBudgetLeft, self.requestSyncContinuation). Dans l'extension, aucune limite.
+const SYNC_BUDGET_RESERVE = 8;
+
+function syncBudgetExhausted() {
+  return typeof self.syncBudgetLeft === 'function' && self.syncBudgetLeft() < SYNC_BUDGET_RESERVE;
+}
+
+function requestSyncContinuation() {
+  const hook = self.requestSyncContinuation;
+  // Dans le service worker, cette fonction est elle-même
+  // self.requestSyncContinuation : sans ce contrôle, elle s'appellerait sans fin.
+  if (typeof hook === 'function' && hook !== requestSyncContinuation) hook();
+}
+
+// Vérification complète en cours : paires déjà vérifiées (elle peut s'étaler
+// sur plusieurs passages côté serveur).
+const fullCheckDone = new Set();
+
+// Séries dont des occurrences sont liées : version (date de modification) de
+// leur événement principal déjà traitée, et revérification de toutes leurs
+// paires quand toute la série a changé (elle peut s'étaler sur plusieurs
+// passages côté serveur). Mémoire du service worker.
+const seriesVersions = new Map();
+const seriesRechecks = new Map();
+
+// Liste allégée des événements modifiés : de quoi repérer ce qui a changé.
+const CHANGED_EVENT_FIELDS = 'items(id,status,updated),nextPageToken';
+const LAST_SYNC_DISPLAY_INTERVAL_MS = 30 * 1000;
+let lastSyncShownAt = 0;
+
+// Vérification complète dans l'extension : au plus 30 paires par passage, pour
+// ne pas retenir longtemps le verrou des paires (une tâche créée depuis Google
+// Agenda l'attend). Sur le serveur, la limite d'appels découpe déjà le travail.
+const FULL_CHECK_CHUNK = 30;
+// Les paires dont l'événement a commencé il y a plus de 30 jours n'y entrent
+// qu'une fois par jour : leurs modifications restent vues par les listes des
+// projets et des agendas, seule une suppression est signalée plus tard. Une
+// tâche sans projet, qu'aucune liste ne couvre, reste vérifiée à chaque fois.
+const OLD_PAIR_AGE_MS = 30 * DAY_MS;
+const OLD_PAIRS_CHECK_MS = DAY_MS;
+// Suppression à confirmer : revérifiée au plus toutes les 30 s, et dès que la
+// confirmation est possible.
+const DELETION_RECHECK_MS = 30 * 1000;
+// Écritures de « pairs » groupées pendant le traitement des paires.
+const PAIRS_WRITE_BATCH = 25;
+const PAIRS_WRITE_INTERVAL_MS = 2000;
+
+function isOldPair(pair, now) {
+  const key = pair.synced?.date || '';
+  const separator = key.indexOf(':');
+  const start = separator > 0 ? Date.parse(key.slice(separator + 1)) : NaN;
+  return Number.isFinite(start) && now - start > OLD_PAIR_AGE_MS;
+}
+
+function deletionCheckDue(pair, now) {
+  const pending = pair.pendingDeletion;
+  if (!pending) return false;
+  return now - pending.since >= SYNC_DELETION_CONFIRM_MS || now - (pending.checkedAt || pending.since) >= DELETION_RECHECK_MS;
+}
+
+// Ordre de traitement : vraies modifications d'abord, puis paires à vérifier.
+function candidateRank(found) {
+  if (found.task || found.listed) return 0;
+  return { state: 1, series: 2, full: 3 }[found.forced] ?? 4;
+}
+
+// --- Mémoire du passage -----------------------------------------------------------
+// Points de reprise par projet et par agenda, versions déjà traitées, projets
+// actifs, agendas et tâches signalés, vérification complète et séries en
+// cours : gardés entre deux passages. Sans cela, tout serait relu après chaque
+// arrêt du service worker (une trentaine de secondes d'inactivité) ou mise en
+// sommeil du Durable Object du serveur. Dans l'extension, zone session
+// (mémoire de Chrome, qui survit au redémarrage du service worker) ; sur le
+// serveur, son stockage. Mémoire absente ou illisible : on repart de zéro.
+const SYNC_MEMO_KEY = 'syncMemo';
+// Versions traitées gardées le temps qu'une modification reste dans les listes
+// (marge d'horloge de 10 min, relectures espacées de 10 min sur le serveur).
+const PROCESSED_VERSION_TTL_MS = 40 * 60 * 1000;
+let savedSyncMemo = null;
+
+function syncMemoArea() {
+  return onSyncServer() ? chrome.storage.local : (chrome.storage.session || chrome.storage.local);
+}
+
+// Fusion sans rien effacer de ce qui est déjà en mémoire (un signal arrivé
+// avant le passage, par exemple) : une valeur déjà en mémoire est plus récente.
+function mergeMissing(map, entries) {
+  for (const [key, value] of Object.entries(entries || {})) {
+    if (typeof value === 'number' && !map.has(key)) map.set(key, value);
+  }
+}
+
+function mergeInto(set, values) {
+  if (!Array.isArray(values)) return;
+  for (const value of values) if (typeof value === 'string') set.add(value);
+}
+
+async function loadSyncMemo() {
+  try {
+    const { [SYNC_MEMO_KEY]: memo } = await syncMemoArea().get(SYNC_MEMO_KEY);
+    if (!memo || typeof memo !== 'object' || memo.v !== 1) return;
+    if (savedSyncMemo === null) savedSyncMemo = JSON.stringify(memo);
+    mergeMissing(projectPolledAt, memo.projects);
+    mergeMissing(calendarPolledAt, memo.calendars);
+    mergeMissing(hotProjectsUntil, memo.hot);
+    mergeInto(dirtyCalendars, memo.dirty);
+    mergeInto(suspectTasks, memo.suspects);
+    mergeInto(fullCheckDone, memo.fullDone);
+    if (memo.allCalendarsDirty === true) allCalendarsDirty = true;
+    for (const [taskGid, version] of Object.entries(memo.versions || {})) {
+      if (version && typeof version === 'object' && !processedPairVersions.has(taskGid)) processedPairVersions.set(taskGid, version);
+    }
+    for (const [seriesId, version] of Object.entries(memo.series || {})) {
+      if (!seriesVersions.has(seriesId)) seriesVersions.set(seriesId, version);
+    }
+    for (const [seriesId, recheck] of Object.entries(memo.rechecks || {})) {
+      if (recheck && typeof recheck === 'object' && !seriesRechecks.has(seriesId)) {
+        seriesRechecks.set(seriesId, { version: recheck.version, done: new Set(Array.isArray(recheck.done) ? recheck.done : []) });
+      }
+    }
+  } catch (error) {
+    // Mémoire illisible : ignorée, tout est relu comme avant.
+  }
+}
+
+// Écrite en fin de passage, seulement si elle a changé.
+async function saveSyncMemo(now) {
+  for (const [taskGid, version] of processedPairVersions) {
+    if (!(now - (version.at || 0) < PROCESSED_VERSION_TTL_MS)) processedPairVersions.delete(taskGid);
+  }
+  for (const [projectGid, until] of hotProjectsUntil) if (until <= now) hotProjectsUntil.delete(projectGid);
+  for (const polled of [projectPolledAt, calendarPolledAt]) {
+    for (const [key, at] of polled) if (now - at > SYNC_MAX_LOOKBACK_MS) polled.delete(key);
+  }
+  const memo = {
+    v: 1,
+    projects: Object.fromEntries(projectPolledAt),
+    calendars: Object.fromEntries(calendarPolledAt),
+    hot: Object.fromEntries(hotProjectsUntil),
+    dirty: [...dirtyCalendars],
+    suspects: [...suspectTasks],
+    fullDone: [...fullCheckDone],
+    allCalendarsDirty,
+    versions: Object.fromEntries(processedPairVersions),
+    series: Object.fromEntries(seriesVersions),
+    rechecks: Object.fromEntries([...seriesRechecks].map(([seriesId, { version, done }]) => [seriesId, { version, done: [...done] }])),
+  };
+  const json = JSON.stringify(memo);
+  if (json === savedSyncMemo) return;
+  try {
+    await syncMemoArea().set({ [SYNC_MEMO_KEY]: memo });
+    savedSyncMemo = json;
+  } catch (error) {
+    // Mémoire facultative : un échec d'écriture ne bloque pas la synchronisation.
+  }
+}
+
+async function syncCycle() {
+  const data = await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'lastSyncCycleAt', 'lastFullCheckAt', 'lastOldPairsCheckAt', 'syncedProjects', 'pairs', 'agendaFields', 'taskCalendarChoices', 'seriesLinks']);
+  if (!data.asanaAuth || data.googleConnected !== true) return;
+  await loadSyncMemo();
+
+  const startedAt = Date.now();
+  const since = Math.max(
+    data.lastSyncCycleAt ? data.lastSyncCycleAt - SYNC_CLOCK_MARGIN_MS : 0,
+    startedAt - SYNC_MAX_LOOKBACK_MS,
+  );
+  const sinceIso = new Date(since).toISOString();
+  const pairs = data.pairs || {};
+  const agendaFields = data.agendaFields || {};
+  // Agendas choisis dans la page Asana pour des tâches encore sans échéance.
+  const choices = data.taskCalendarChoices || {};
+  const checkedProjects = new Set(data.syncedProjects || []);
+  const fullCheck = !data.lastFullCheckAt || startedAt - data.lastFullCheckAt > SYNC_FULL_CHECK_MS;
+  const active = Object.entries(pairs).filter(([, pair]) => !pair.broken);
+  // Si une recherche échoue pour une raison passagère, le prochain passage
+  // repart du même point.
+  let complete = true;
+
+  const candidates = new Map();
+  const candidate = (taskGid) => {
+    if (!candidates.has(taskGid)) candidates.set(taskGid, {});
+    return candidates.get(taskGid);
+  };
+  // Tâches sans GCAL-ID à transformer en événement (task-events.js) : avec
+  // « Agenda », ou avec échéance et un agenda choisi dans la page Asana.
+  // Rien de choisi : aucun agenda.
+  const toCreate = new Map();
+
+  // 0. Tâches à déplacer (série liée passée à un autre projet ou une autre
+  //    section depuis Google Agenda, calendar-tasks.js) : avant la lecture des
+  //    projets, pour que chaque tâche déplacée y soit lue dans son nouveau projet.
+  const moved = await processPendingTaskMoves(pairs);
+  let budgetStop = moved.stopped;
+
+  // 1. Tâches modifiées depuis le dernier passage, une requête par projet :
+  //    projets cochés (créations et paires), projets des paires existantes et
+  //    des tâches qui attendent une échéance.
+  const projects = new Set([
+    ...checkedProjects,
+    ...active.map(([, pair]) => pair.projectGid),
+    ...Object.values(choices).map((choice) => choice.projectGid),
+  ].filter(Boolean));
+  for (const projectGid of projects) {
+    const polledAt = projectPolledAt.get(projectGid);
+    const hot = (hotProjectsUntil.get(projectGid) || 0) > startedAt;
+    if (polledAt && !hot && startedAt - polledAt < quietProjectPollMs() - QUIET_POLL_TOLERANCE_MS) continue;
+    if (syncBudgetExhausted()) {
+      budgetStop = true;
+      break;
+    }
+    const projectSince = polledAt
+      ? new Date(Math.max(polledAt - SYNC_CLOCK_MARGIN_MS, startedAt - SYNC_MAX_LOOKBACK_MS)).toISOString()
+      : sinceIso;
+    try {
+      const tasks = await asanaGetAll('/tasks', { project: projectGid, modified_since: projectSince, opt_fields: TASK_SYNC_FIELDS });
+      projectPolledAt.set(projectGid, startedAt);
+      for (const task of tasks) {
+        // Modification vue dans les dernières minutes : projet actif, relu à chaque passage.
+        if (Date.parse(task.modified_at) > startedAt - 2 * 60 * 1000) markProjectHot(projectGid);
+        if (parseGcalId(task.notes)) {
+          Object.assign(candidate(task.gid), { task, projectGid });
+        } else if (pairs[task.gid]) {
+          // Tâche déjà liée dont la ligne GCAL-ID a disparu : liaison à rompre.
+          if (!pairs[task.gid].broken) Object.assign(candidate(task.gid), { task, projectGid });
+        } else if (!task.completed && (
+          (checkedProjects.has(projectGid) && (await agendaOptionOfTask(task, agendaFields)).optionGid)
+          || (choices[task.gid] && (task.due_on || task.due_at)))) {
+          toCreate.set(task.gid, { projectGid, name: task.name, version: task.modified_at });
+        }
+      }
+    } catch (error) {
+      if (!isPermanentError(error)) complete = false;
+      await logError('Synchronisation', `Projet Asana ${projectGid} : ${error.message}`);
+    }
+  }
+
+  // Tâches sans projet qui attendent une échéance : relues une à une (rare).
+  for (const [taskGid, choice] of Object.entries(choices)) {
+    if (choice.projectGid || toCreate.has(taskGid)) continue;
+    if (syncBudgetExhausted()) {
+      budgetStop = true;
+      break;
+    }
+    try {
+      const task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: TASK_SYNC_FIELDS } });
+      if (!task.completed && !parseGcalId(task.notes) && (task.due_on || task.due_at)) {
+        toCreate.set(taskGid, { projectGid: null, name: task.name, version: task.modified_at });
+      }
+    } catch (error) {
+      if (error.status === 404) {
+        delete choices[taskGid];
+        await chrome.storage.local.set({ taskCalendarChoices: choices });
+      }
+    }
+  }
+
+  // 2. Paires vérifiées sans attendre une modification : sans état commun,
+  //    annoncées par une notification Asana, suppression à confirmer (au plus
+  //    toutes les 30 s), et toutes les 30 minutes (vérification complète, par
+  //    tranches dans l'extension ; paires anciennes une fois par jour).
+  if (!fullCheck) fullCheckDone.clear();
+  for (const taskGid of suspectTasks) {
+    if (!pairs[taskGid] || pairs[taskGid].broken) suspectTasks.delete(taskGid);
+  }
+  const includeOldPairs = !data.lastOldPairsCheckAt || startedAt - data.lastOldPairsCheckAt > OLD_PAIRS_CHECK_MS;
+  const fullChunk = onSyncServer() ? Infinity : FULL_CHECK_CHUNK;
+  let fullQueued = 0;
+  let fullLeft = 0;
+  for (const [taskGid, pair] of active) {
+    if (!pair.synced || suspectTasks.has(taskGid) || deletionCheckDue(pair, startedAt)) {
+      candidate(taskGid).forced = 'state';
+    } else if (!pair.pendingDeletion && fullCheck && !fullCheckDone.has(taskGid)
+      && (includeOldPairs || !pair.projectGid || !isOldPair(pair, startedAt))) {
+      if (fullQueued < fullChunk) {
+        candidate(taskGid).forced = 'full';
+        fullQueued++;
+      } else {
+        fullLeft++;
+      }
+    }
+  }
+
+  // 3. Événements modifiés (ou supprimés), une requête allégée par agenda.
+  //    L'événement principal d'une série dont des occurrences sont liées y
+  //    figure quand toute la série change (heure, répétition, suppression…).
+  const located = active.filter(([, pair]) => pair.calendarId);
+  const taskByEvent = new Map(located.map(([taskGid, pair]) => [`${pair.calendarId} ${pair.eventId}`, taskGid]));
+  const seriesLinks = data.seriesLinks || {};
+  const seriesKeys = new Set(located.filter(([, pair]) => pair.seriesId).map(([, pair]) => `${pair.calendarId} ${pair.seriesId}`));
+  for (const [seriesId, link] of Object.entries(seriesLinks)) if (!link.broken) seriesKeys.add(`${link.calendarId} ${seriesId}`);
+  let seriesLinksChanged = false;
+  // Relecture de tous les agendas demandée (markAllCalendarsDirty). Arrêt sur
+  // la limite d'appels : seuls les agendas pas encore lus restent à relire
+  // (marques par agenda), sinon le passage suivant relirait les mêmes premiers
+  // agendas et n'atteindrait jamais les suivants ni les paires.
+  const allDirty = allCalendarsDirty;
+  allCalendarsDirty = false;
+  const calendarIds = [...new Set(located.map(([, pair]) => pair.calendarId))];
+  for (const [index, calendarId] of calendarIds.entries()) {
+    const polledAt = calendarPolledAt.get(calendarId);
+    if (polledAt && !allDirty && !dirtyCalendars.has(calendarId)
+      && startedAt - polledAt < quietCalendarPollMs() - QUIET_POLL_TOLERANCE_MS) continue;
+    if (syncBudgetExhausted()) {
+      budgetStop = true;
+      if (allDirty) for (const rest of calendarIds.slice(index)) dirtyCalendars.add(rest);
+      break;
+    }
+    dirtyCalendars.delete(calendarId);
+    const calendarSince = polledAt
+      ? new Date(Math.max(polledAt - SYNC_CLOCK_MARGIN_MS, startedAt - SYNC_MAX_LOOKBACK_MS)).toISOString()
+      : sinceIso;
+    try {
+      const events = await googleGetAll(`/calendars/${encodeURIComponent(calendarId)}/events`, {
+        updatedMin: calendarSince,
+        showDeleted: true,
+        fields: CHANGED_EVENT_FIELDS,
+      });
+      calendarPolledAt.set(calendarId, startedAt);
+      for (const event of events) {
+        const taskGid = taskByEvent.get(`${calendarId} ${event.id}`);
+        if (taskGid) candidate(taskGid).listed = { event, calendarId };
+        // Toute la série modifiée : ses paires sont revérifiées et ses
+        // occurrences recherchées sans attendre l'heure, une fois par version.
+        if (seriesKeys.has(`${calendarId} ${event.id}`) && seriesVersions.get(event.id) !== event.updated
+          && seriesRechecks.get(event.id)?.version !== event.updated) {
+          seriesRechecks.set(event.id, { version: event.updated, done: new Set() });
+          const link = seriesLinks[event.id];
+          if (link && !link.broken && link.checkedAt) {
+            link.checkedAt = null;
+            seriesLinksChanged = true;
+          }
+        }
+      }
+    } catch (error) {
+      dirtyCalendars.add(calendarId);
+      if (!isPermanentError(error)) complete = false;
+      await logError('Synchronisation', `Agenda ${calendarId} : ${error.message}`);
+    }
+  }
+  if (seriesLinksChanged) await chrome.storage.local.set({ seriesLinks });
+  for (const [seriesId, recheck] of seriesRechecks) {
+    for (const [taskGid, pair] of active) {
+      if (pair.seriesId !== seriesId || recheck.done.has(taskGid)) continue;
+      const found = candidate(taskGid);
+      found.forced = found.forced || 'series';
+    }
+  }
+
+  // 4. Créations, puis seulement les paires qui ont réellement changé depuis
+  //    leur dernier traitement, vraies modifications d'abord. Le stockage
+  //    n'est réécrit que si une paire a changé, par lots (tout de suite pour
+  //    une liaison rompue ou une occurrence rattachée : un commentaire ou une
+  //    note n'est jamais publié deux fois, même si le passage est coupé).
+  let updates = moved.updates + await createEventsForTasks(toCreate, pairs);
+  const context = { agendaFields, checkedProjects, seriesMasters: new Map(), seriesInstances: new Map() };
+  let unsavedPairs = 0;
+  let pairsSavedAt = Date.now();
+  const savePairs = async () => {
+    if (!unsavedPairs) return;
+    unsavedPairs = 0;
+    pairsSavedAt = Date.now();
+    await chrome.storage.local.set({ pairs });
+  };
+  const ordered = [...candidates].sort(([, a], [, b]) => candidateRank(a) - candidateRank(b));
+  for (const [taskGid, found] of ordered) {
+    if (syncBudgetExhausted()) {
+      budgetStop = true;
+      break;
+    }
+    const seen = processedPairVersions.get(taskGid);
+    const taskVersion = found.task?.modified_at;
+    const eventVersion = found.listed?.event.updated;
+    if (!found.forced && seen
+      && (taskVersion === undefined || taskVersion === seen.task)
+      && (eventVersion === undefined || eventVersion === seen.event)) {
+      continue;
+    }
+    const before = JSON.stringify(pairs[taskGid] ?? null);
+    try {
+      updates += await syncPair(taskGid, found, pairs, context);
+      if (found.processed) processedPairVersions.set(taskGid, { ...found.processed, at: startedAt });
+      if (found.forced === 'full') fullCheckDone.add(taskGid);
+      suspectTasks.delete(taskGid);
+      seriesRechecks.get(pairs[taskGid]?.seriesId)?.done.add(taskGid);
+    } catch (error) {
+      // Échec pendant la vérification complète : nouvel essai à la suivante
+      // (sinon les mêmes paires en échec occuperaient chaque tranche et la
+      // vérification ne finirait jamais).
+      if (found.forced === 'full') fullCheckDone.add(taskGid);
+      await logError('Synchronisation', `Tâche « ${pairs[taskGid]?.name || taskGid} » : ${error.message}`);
+    }
+    const after = pairs[taskGid] ?? null;
+    if (JSON.stringify(after) !== before) {
+      unsavedPairs++;
+      const previous = JSON.parse(before);
+      const critical = Boolean(after?.broken) !== Boolean(previous?.broken) || after?.eventId !== previous?.eventId;
+      if (critical || unsavedPairs >= PAIRS_WRITE_BATCH || Date.now() - pairsSavedAt >= PAIRS_WRITE_INTERVAL_MS) await savePairs();
+    }
+  }
+  await savePairs();
+
+  // 5. Séries liées : tâches des occurrences qui entrent dans l'horizon de 4
+  //    semaines (calendar-tasks.js), après les paires.
+  if (!budgetStop) {
+    const extended = await extendLinkedSeries(pairs);
+    updates += extended.updates;
+    if (extended.stopped) budgetStop = true;
+  }
+
+  // « Dernière synchronisation » : écrite s'il y a eu des mises à jour, sinon
+  // au plus toutes les 30 s (le mode rapide passe toutes les 5 s).
+  const showLastSync = updates > 0 || Date.now() - lastSyncShownAt > LAST_SYNC_DISPLAY_INTERVAL_MS;
+  if (showLastSync) lastSyncShownAt = Date.now();
+  // Limite d'appels atteinte (serveur) : la suite au traitement suivant, sans
+  // avancer les points de reprise.
+  if (budgetStop) {
+    complete = false;
+    requestSyncContinuation();
+  }
+  // Vérification complète terminée seulement quand toutes ses tranches sont passées.
+  const fullCheckFinished = fullCheck && !budgetStop && fullLeft === 0;
+  if (fullCheckFinished) fullCheckDone.clear();
+  // Revérifications de séries menées à leur terme : version retenue.
+  if (!budgetStop) {
+    for (const [seriesId, recheck] of seriesRechecks) seriesVersions.set(seriesId, recheck.version);
+    seriesRechecks.clear();
+  }
+  await saveSyncMemo(Date.now());
+  await chrome.storage.local.set({
+    ...(complete ? { lastSyncCycleAt: startedAt } : {}),
+    ...(fullCheckFinished ? { lastFullCheckAt: startedAt } : {}),
+    ...(fullCheckFinished && includeOldPairs ? { lastOldPairsCheckAt: startedAt } : {}),
+    ...(showLastSync ? { lastSync: { at: new Date().toISOString(), updates } } : {}),
+  });
+}
+
+// --- Mode rapide ------------------------------------------------------------
+// Tant que la personne est active sur l'ordinateur (chrome.idle), un passage
+// toutes les 5 s ; inactif ou écran verrouillé, l'alarme d'une minute prend
+// le relais. Chaque passage appelle des API d'extension, ce qui garde le
+// service worker actif entre deux passages.
+
+const FAST_SYNC_INTERVAL_MS = 5000;
+const IDLE_DETECTION_SECONDS = 60;
+let fastSyncActive = false;
+let fastSyncTimer = null;
+
+function scheduleFastSync() {
+  clearTimeout(fastSyncTimer);
+  if (!fastSyncActive) return;
+  fastSyncTimer = setTimeout(async () => {
+    try {
+      await runSyncCycle();
+    } catch (error) {
+      await logError('Synchronisation', error);
+    }
+    scheduleFastSync();
+  }, FAST_SYNC_INTERVAL_MS);
+}
+
+function setFastSync(active) {
+  if (active === fastSyncActive) return;
+  fastSyncActive = active;
+  if (active) scheduleFastSync();
+  else clearTimeout(fastSyncTimer);
+}
+
+async function startFastSyncIfActive() {
+  if (!chrome.idle) return;
+  chrome.idle.setDetectionInterval(IDLE_DETECTION_SECONDS);
+  setFastSync((await chrome.idle.queryState(IDLE_DETECTION_SECONDS)) === 'active');
+}
+
+// Liaisons créées par la version 0.3.0 (clé eventLinks) : reprises sans état
+// commun, la modification la plus récente l'emportera au premier passage.
+function migrateEventLinks() {
+  return withPairsLock(async () => {
+    const { eventLinks, pairs = {}, asanaProjects = [] } = await chrome.storage.local.get(['eventLinks', 'pairs', 'asanaProjects']);
+    if (!eventLinks) return;
+    for (const [eventId, link] of Object.entries(eventLinks)) {
+      if (pairs[link.taskGid]) continue;
+      pairs[link.taskGid] = {
+        eventId,
+        calendarId: link.calendarId,
+        projectGid: link.projectGid,
+        workspaceGid: asanaProjects.find((project) => project.gid === link.projectGid)?.workspaceGid ?? null,
+        synced: null,
+      };
+    }
+    await chrome.storage.local.set({ pairs });
+    await chrome.storage.local.remove('eventLinks');
+  });
+}

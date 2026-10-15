@@ -1,0 +1,48 @@
+/* Liste « Agenda Google » injectée dans le panneau de tâche Asana. */
+
+.aga-asana-row {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-family: inherit;
+  font-size: 14px;
+  color: inherit;
+}
+
+.aga-asana-row[hidden] {
+  display: none !important;
+}
+
+.aga-asana-label {
+  flex: 0 0 auto;
+  width: 170px;
+  white-space: nowrap;
+}
+
+.aga-asana-select {
+  min-width: 0;
+  max-width: 280px;
+  padding: 5px 8px;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.aga-asana-select:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.aga-asana-select option {
+  color: #1e1f21;
+  background: #ffffff;
+}
+
+.aga-asana-hint {
+  margin-left: 10px;
+  font-size: 12px;
+  opacity: 0.7;
+}

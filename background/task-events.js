@@ -1,0 +1,242 @@
+// Asana → Google Agenda : une tâche d'un projet coché qui a une valeur
+// « Agenda » mais pas encore de ligne GCAL-ID donne un événement dans l'agenda
+// choisi, à sa date d'échéance. Appelé par le cycle de synchronisation (sync.js).
+// Sans agenda choisi (« — »), une tâche ne va dans aucun agenda.
+//
+// Stockage (chrome.storage.local) :
+//   pendingEventCreations { [taskGid]: { projectGid, name, since } } : créations à retenter
+//   dueReminders          { [taskGid]: date } : commentaire « échéance » déjà ajouté
+//   taskCalendarChoices   agenda choisi dans la page Asana (voir asana-page.js)
+//
+// Agenda retenu, par priorité : colonne « Agenda » de la tâche, puis agenda
+// choisi dans la liste « Agenda Google » de la page Asana.
+
+const DUE_DATE_REMINDER = 'Ajoute une échéance pour créer l\'événement';
+const TASK_CREATE_FIELDS = 'name,notes,html_notes,completed,due_on,due_at,modified_at,workspace,custom_fields.gid,custom_fields.enum_value.gid';
+
+// Version (modified_at) de chaque tâche déjà examinée sans rien à créer : le
+// mode rapide ne la relit pas tant qu'elle ne change pas (mémoire du service worker).
+const examinedTaskVersions = new Map();
+
+function escapeXml(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function newEventTimes(date) {
+  const times = eventTimesFromDate(date, {});
+  for (const part of [times.start, times.end]) {
+    for (const key of Object.keys(part)) if (part[key] === null) delete part[key];
+  }
+  return times;
+}
+
+// Valeur de la colonne « Agenda » pour un agenda Google, si la tâche a cette
+// colonne (projet coché) ; sinon null (rien à remplir).
+async function agendaValueOnTask(task, calendarId) {
+  const { agendaFields = {}, excludedCalendars = [] } = await chrome.storage.local.get(['agendaFields', 'excludedCalendars']);
+  // Agenda décoché dans la popup : son option est désactivée, Asana la refuserait.
+  if (excludedCalendars.includes(calendarId)) return null;
+  const entry = agendaFields[task.workspace?.gid];
+  if (!entry || !(task.custom_fields || []).some((field) => field.gid === entry.fieldGid)) return null;
+  const optionGid = Object.entries(entry.optionToCalendar || {})
+    .find(([, linkedCalendarId]) => linkedCalendarId === calendarId)?.[0];
+  return optionGid ? { fieldGid: entry.fieldGid, optionGid } : null;
+}
+
+// Événement déjà créé pour cette tâche (tentative précédente interrompue avant
+// l'ajout de la ligne GCAL-ID) : retrouvé par asanaTaskId, jamais par titre.
+// L'agenda visé d'abord, puis les autres, un par un.
+async function findEventForTask(taskGid, preferredCalendarId) {
+  const calendars = await writableCalendars();
+  const ordered = [
+    ...calendars.filter((calendar) => calendar.id === preferredCalendarId),
+    ...calendars.filter((calendar) => calendar.id !== preferredCalendarId),
+  ];
+  for (const calendar of ordered) {
+    if (syncBudgetExhausted()) {
+      const error = new Error('limite d’appels atteinte, nouvel essai au passage suivant.');
+      error.budget = true;
+      throw error;
+    }
+    const items = await googleGetAll(`/calendars/${encodeURIComponent(calendar.id)}/events`, {
+      privateExtendedProperty: `asanaTaskId=${taskGid}`,
+    });
+    const event = items.find((item) => item.status !== 'cancelled');
+    if (event) return { event, calendarId: calendar.id };
+  }
+  return null;
+}
+
+// Tentatives de création en cours ou à retenter (lues et écrites une à une :
+// plusieurs traitements peuvent s'en servir).
+async function updatePendingCreations(change) {
+  const { pendingEventCreations = {} } = await chrome.storage.local.get('pendingEventCreations');
+  const before = JSON.stringify(pendingEventCreations);
+  change(pendingEventCreations);
+  if (JSON.stringify(pendingEventCreations) !== before) await chrome.storage.local.set({ pendingEventCreations });
+  return pendingEventCreations;
+}
+
+// Ligne GCAL-ID ajoutée à la fin de la description, en gardant sa mise en
+// forme ; avec un agenda choisi dans la page Asana, la colonne « Agenda » (si
+// le projet l'a) est remplie en même temps.
+async function linkTaskToEvent(task, eventId, agendaValue) {
+  const line = `GCAL-ID: ${eventId}`;
+  const html = task.html_notes || '';
+  const inner = /^\s*<body>[\s\S]*<\/body>\s*$/.test(html)
+    ? html.replace(/^\s*<body>/, '').replace(/<\/body>\s*$/, '')
+    : null;
+  const body = inner !== null
+    ? { html_notes: `<body>${inner.trim() ? `${inner}\n` : ''}${escapeXml(line)}</body>` }
+    : { notes: task.notes ? `${task.notes}\n\n${line}` : line };
+  if (agendaValue) body.custom_fields = { [agendaValue.fieldGid]: agendaValue.optionGid };
+  await asanaRequest('PUT', `/tasks/${task.gid}`, { body });
+}
+
+// Commentaire ajouté une seule fois, même si la tâche est modifiée plusieurs fois.
+async function remindDueDate(task) {
+  const { dueReminders = {} } = await chrome.storage.local.get('dueReminders');
+  if (dueReminders[task.gid]) return 0;
+  const stories = await asanaGetAll(`/tasks/${task.gid}/stories`, { opt_fields: 'text,resource_subtype' });
+  const alreadyThere = stories.some((story) =>
+    story.resource_subtype === 'comment_added' && story.text?.trim() === DUE_DATE_REMINDER);
+  if (!alreadyThere) {
+    await asanaRequest('POST', `/tasks/${task.gid}/stories`, { body: { text: DUE_DATE_REMINDER } });
+  }
+  dueReminders[task.gid] = new Date().toISOString();
+  await chrome.storage.local.set({ dueReminders });
+  return alreadyThere ? 0 : 1;
+}
+
+// Renvoie le nombre de modifications faites ; lève une erreur pour retenter.
+async function createEventForTask(taskGid, projectGid, pairs) {
+  // Une tâche qui a déjà été liée ne recrée jamais d'événement d'elle-même.
+  if (pairs[taskGid]) return 0;
+  // Relecture : état à jour et description en texte enrichi.
+  const task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: TASK_CREATE_FIELDS } });
+  if (task.completed || parseGcalId(task.notes)) return 0;
+
+  const date = dateFromTask(task);
+  const agenda = await agendaOptionOfTask(task);
+  let calendarId = agenda.calendarId;
+  let agendaToSet = null;
+  if (agenda.optionGid) {
+    if (!calendarId) {
+      throw new Error('la valeur « Agenda » ne correspond à aucun agenda Google connu : cliquez sur « Actualiser » dans la popup.');
+    }
+    if (!date) return remindDueDate(task);
+  } else {
+    // Sans « Agenda » : seulement un agenda choisi dans la page Asana, et avec
+    // une échéance. Rien de choisi : aucun agenda.
+    const { taskCalendarChoices = {} } = await chrome.storage.local.get('taskCalendarChoices');
+    calendarId = taskCalendarChoices[taskGid]?.calendarId;
+    if (!calendarId || !date) return 0;
+    const calendars = await writableCalendars();
+    if (!calendars.some((calendar) => calendar.id === calendarId)) {
+      throw new Error('l’agenda choisi n’existe plus ou n’est plus modifiable : choisissez-en un autre.');
+    }
+    agendaToSet = await agendaValueOnTask(task, calendarId);
+  }
+
+  // Un événement n'a pu être créé que si une tentative précédente est allée
+  // jusqu'à la création : c'est seulement dans ce cas qu'on le cherche.
+  const { pendingEventCreations = {} } = await chrome.storage.local.get('pendingEventCreations');
+  let found = pendingEventCreations[taskGid]?.attempted ? await findEventForTask(task.gid, calendarId) : null;
+  if (!found) {
+    // Tentative notée avant la création : si le traitement s'arrête juste
+    // après, la tentative suivante cherchera l'événement au lieu d'en créer un second.
+    await updatePendingCreations((pending) => {
+      pending[taskGid] = { ...(pending[taskGid] || { projectGid, name: task.name, since: new Date().toISOString() }), attempted: true };
+    });
+    const description = eventDescriptionFromTask(task.notes, {});
+    const event = await googleRequest('POST', `/calendars/${encodeURIComponent(calendarId)}/events`, {
+      body: {
+        summary: eventTitleForTask(task),
+        ...(description ? { description } : {}),
+        ...newEventTimes(date),
+        extendedProperties: { private: { asanaTaskId: task.gid } },
+      },
+    });
+    found = { event, calendarId };
+  }
+  await linkTaskToEvent(task, found.event.id, agendaToSet);
+
+  // Choix fait dans la page Asana : réalisé, il n'a plus à être gardé.
+  const { taskCalendarChoices = {} } = await chrome.storage.local.get('taskCalendarChoices');
+  if (taskCalendarChoices[task.gid]) {
+    delete taskCalendarChoices[task.gid];
+    await chrome.storage.local.set({ taskCalendarChoices });
+  }
+
+  await updatePendingCreations((pending) => {
+    delete pending[task.gid];
+  });
+
+  const optionGid = agenda.optionGid || agendaToSet?.optionGid || null;
+  pairs[task.gid] = {
+    eventId: found.event.id,
+    calendarId: found.calendarId,
+    projectGid,
+    workspaceGid: task.workspace?.gid ?? null,
+    name: task.name,
+    // Si l'événement retrouvé n'est pas dans l'agenda choisi, le cycle suivant le déplacera.
+    // Durée de l'événement créé : rien n'est écrit dans « Durée » tant qu'elle
+    // ne change pas dans Google (sync.js).
+    synced: {
+      date: dateKey(dateFromEvent(found.event)),
+      agendaOptionGid: found.calendarId === calendarId ? optionGid : null,
+      duration: eventDurationMinutes(found.event),
+    },
+  };
+  return 1;
+}
+
+// Traite les tâches détectées par le cycle ({ [taskGid]: { projectGid, name, version } })
+// et celles à retenter.
+async function createEventsForTasks(detected, pairs) {
+  const { pendingEventCreations = {} } = await chrome.storage.local.get('pendingEventCreations');
+  const toProcess = new Map(Object.entries(pendingEventCreations));
+  for (const [taskGid, info] of detected) {
+    // Déjà examinée dans cet état (mode rapide) : rien de neuf.
+    if (info.version && examinedTaskVersions.get(taskGid) === info.version && !pendingEventCreations[taskGid]) continue;
+    toProcess.set(taskGid, info);
+  }
+
+  let updates = 0;
+  const queue = [...toProcess];
+  for (let index = 0; index < queue.length; index++) {
+    const [taskGid, { projectGid, name, version }] = queue[index];
+    // Limite d'appels (serveur) : les tâches restantes sont gardées pour le traitement suivant.
+    if (syncBudgetExhausted()) {
+      await updatePendingCreations((pending) => {
+        for (const [restGid, rest] of queue.slice(index)) {
+          pending[restGid] = pending[restGid] || { projectGid: rest.projectGid, name: rest.name, since: new Date().toISOString() };
+        }
+      });
+      requestSyncContinuation();
+      break;
+    }
+    try {
+      const made = await createEventForTask(taskGid, projectGid, pairs);
+      updates += made;
+      await updatePendingCreations((pending) => {
+        delete pending[taskGid];
+      });
+      if (version) examinedTaskVersions.set(taskGid, version);
+      if (made) await chrome.storage.local.set({ pairs });
+    } catch (error) {
+      if (error.status === 404) {
+        await updatePendingCreations((pending) => {
+          delete pending[taskGid];
+        });
+      } else {
+        await updatePendingCreations((pending) => {
+          pending[taskGid] = pending[taskGid] || { projectGid, name, since: new Date().toISOString() };
+        });
+        if (error.budget) requestSyncContinuation();
+        else await logError('Asana → Google Agenda', `Tâche « ${name || taskGid} » : ${error.message}`);
+      }
+    }
+  }
+  return updates;
+}

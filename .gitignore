@@ -1,0 +1,10 @@
+config.js
+.DS_Store
+dist/
+
+# Serveur (server/) : dépendances, fichiers temporaires de Wrangler, moteur
+# assemblé par build.mjs, secrets locaux éventuels de « wrangler dev ».
+node_modules/
+.wrangler/
+server/dist/
+.dev.vars*

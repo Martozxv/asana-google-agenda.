@@ -1,0 +1,26 @@
+# Serveur de synchronisation Asana ↔ Google Agenda (Cloudflare Workers).
+# Déploiement : voir server/README.md.
+# Aucun secret ici : les identifiants sont des « secrets » Cloudflare
+# (npx wrangler secret put NOM).
+
+name = "asana-google-agenda-sync"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# Assemble le moteur de l'extension (background/*.js) avant chaque déploiement.
+[build]
+command = "node build.mjs"
+watch_dir = ["src", "../background"]
+
+# Durable Object unique : toute la synchronisation et ses données.
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "SyncHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SyncHub"]
+
+# Un passage chaque minute (secours si une notification se perd).
+[triggers]
+crons = ["* * * * *"]

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Asana ↔ Google Agenda</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <h1>Asana ↔ Google Agenda</h1>
+  </header>
+
+  <ul id="config-problems" class="banner" hidden></ul>
+
+  <section>
+    <h2>Connexions</h2>
+    <div class="account">
+      <div class="account-info">
+        <strong>Google Agenda</strong>
+        <span id="google-status" class="status"></span>
+      </div>
+      <button id="google-button" type="button"></button>
+    </div>
+    <div class="account">
+      <div class="account-info">
+        <strong>Asana</strong>
+        <span id="asana-status" class="status"></span>
+      </div>
+      <button id="asana-button" type="button"></button>
+    </div>
+    <div id="google-local-row" class="account" hidden>
+      <div class="account-info">
+        <strong>Google sur cet ordinateur</strong>
+        <span id="google-local-status" class="status"></span>
+        <span class="hint small">Sert à la liste « Projet Asana » dans Google Agenda.</span>
+      </div>
+      <button id="google-local-button" type="button"></button>
+    </div>
+    <div id="asana-secret" class="secret" hidden>
+      <label for="asana-secret-input">Secret client Asana</label>
+      <input id="asana-secret-input" type="password" autocomplete="off" spellcheck="false">
+      <p class="hint">Asana Developer Console › votre application › OAuth › Client secret. Conservé uniquement dans ce navigateur.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-header">
+      <h2>Projets Asana synchronisés</h2>
+      <button id="refresh-button" type="button" class="secondary">Actualiser</button>
+    </div>
+    <p id="cache-info" class="hint"></p>
+    <label class="auto-projects">
+      <input id="auto-projects" type="checkbox">
+      Colonne « Agenda » dans tous mes projets (ceux dont je suis membre)
+    </label>
+    <div id="agenda-pending"></div>
+    <div id="projects" class="projects"></div>
+  </section>
+
+  <section>
+    <details id="calendars-block">
+      <summary>
+        <h2>Agendas proposés dans Asana</h2>
+        <span id="calendars-count" class="hint"></span>
+      </summary>
+      <p class="hint">Décochez les agendas à retirer de la liste « Agenda » d’Asana : ils n’y sont plus proposés (désactivés, jamais supprimés) et les événements existants restent en place. Seuls les agendas où vous pouvez créer des événements sont listés.</p>
+      <div id="calendars" class="projects"></div>
+    </details>
+  </section>
+
+  <section>
+    <h2>Synchronisation</h2>
+    <p id="last-sync" class="hint"></p>
+    <div id="broken-block" hidden>
+      <h3>Éléments liés supprimés</h3>
+      <ul id="broken-pairs" class="errors"></ul>
+    </div>
+  </section>
+
+  <section>
+    <details id="server-block">
+      <summary>
+        <h2>Serveur de synchronisation</h2>
+        <span id="server-badge" class="hint"></span>
+      </summary>
+      <p class="hint small">Facultatif. Avec votre serveur Cloudflare, la synchronisation continue même Chrome fermé et vos ordinateurs partagent les mêmes liaisons (voir server/README.md).</p>
+      <div id="server-form" class="secret">
+        <label for="server-url">Adresse du serveur</label>
+        <input id="server-url" type="url" placeholder="https://….workers.dev" autocomplete="off" spellcheck="false">
+        <label for="server-key">Clé du serveur</label>
+        <input id="server-key" type="password" autocomplete="off" spellcheck="false">
+        <button id="server-save" type="button">Utiliser ce serveur</button>
+        <p id="server-form-error" class="message small" hidden></p>
+      </div>
+      <div id="server-active" hidden>
+        <p id="server-status" class="hint"></p>
+        <button id="server-resume" type="button" hidden>Reprendre</button>
+        <button id="server-remove" type="button" class="secondary">Ne plus utiliser le serveur</button>
+      </div>
+    </details>
+  </section>
+
+  <section>
+    <h2>Dernières erreurs</h2>
+    <ul id="errors" class="errors"></ul>
+  </section>
+
+  <script src="popup.js"></script>
+</body>
+</html>
