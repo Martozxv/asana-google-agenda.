@@ -1,0 +1,1305 @@
+<title>Asana ↔ Google Agenda</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,200..600&family=Hanken+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --page-bg:#ebe7e1; --page-fg:#1d1a16; --muted:#5d554b; --panel:#ffffff; --line:#d2cbc1;
+  --accent:#2d5fb8; --accent-2:#9a6418; --focus:#1f4fa8; --thumb-ring:#ebe7e1;
+  --ui:"Hanken Grotesk","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --disp:"Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --page-bg:#0f0e0c; --page-fg:#ece6dd; --muted:#a39a8d; --panel:#1c1a17; --line:#35302a;
+    --accent:#8fb6f0; --accent-2:#dcaa5e; --focus:#a9c7f5; --thumb-ring:#0f0e0c; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --page-bg:#0f0e0c; --page-fg:#ece6dd; --muted:#a39a8d; --panel:#1c1a17; --line:#35302a;
+  --accent:#8fb6f0; --accent-2:#dcaa5e; --focus:#a9c7f5; --thumb-ring:#0f0e0c; color-scheme:dark;
+}
+html,body{overflow-x:hidden}
+body{margin:0;background:var(--page-bg);color:var(--page-fg);font-family:var(--ui)}
+.page{box-sizing:border-box;width:100%;padding-top:20px;padding-bottom:28px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+.player{width:100%;max-width:max(300px, calc((100vh - 170px) * 16 / 9));margin:0 auto}
+@supports (height:100svh){.player{max-width:max(300px, calc((100svh - 170px) * 16 / 9))}}
+.frame{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:6px;background:#100f0d;box-shadow:0 24px 60px -24px rgba(0,0,0,.5)}
+.viz{position:absolute;inset:0;overflow:hidden}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0}
+
+/* ---------- contrôles ---------- */
+.controls{display:grid;grid-template-columns:auto auto auto auto minmax(0,1fr) auto;align-items:center;gap:10px;margin-top:12px}
+.btn{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--page-fg);height:40px;min-width:40px;padding:0 12px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:600 15px/1 var(--ui);cursor:pointer;transition:border-color .15s,background-color .15s}
+.btn:hover{border-color:var(--accent)}
+.btn svg{width:18px;height:18px;flex:none}
+.btn:focus-visible,.bar:focus-visible,.replay:focus-visible,.tick:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#bPlay{min-width:118px}
+.bar{position:relative;height:40px;cursor:pointer;touch-action:none;border-radius:4px}
+.bar-track{position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;border-radius:1px;background:var(--line);overflow:hidden}
+.bar-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+.bar-thumb{position:absolute;left:0;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--page-fg);box-shadow:0 0 0 3px var(--thumb-ring);pointer-events:none}
+.tick{position:absolute;top:50%;width:18px;height:26px;margin:-13px 0 0 -9px;padding:0;border:0;background:none;cursor:pointer}
+.tick::before{content:"";position:absolute;left:8px;top:5px;width:2px;height:16px;background:var(--muted);opacity:.75}
+.tick:hover::before{opacity:1;background:var(--page-fg)}
+.time{font:500 14px/1 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.meta{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px;flex-wrap:wrap;font-size:14px;color:var(--muted);min-height:20px}
+.chap{color:var(--page-fg);font-weight:600}
+.chap b{font:500 13px var(--mono);color:var(--muted);margin-right:8px}
+@media (max-width:620px){
+  .controls{grid-template-columns:auto auto auto auto minmax(0,1fr)}
+  .bar{grid-column:1/-1;grid-row:2}
+  .time{grid-column:5;justify-self:end}
+  #bPlay{min-width:40px}
+  #bPlay .lbl{display:none}
+  .hint{display:none}
+  .replay{display:none!important}
+}
+.replay{position:absolute;right:2.2%;bottom:4%;z-index:5;display:inline-flex;align-items:center;gap:10px;padding:11px 18px;border-radius:5px;border:1px solid rgba(255,240,220,.3);background:rgba(20,18,15,.82);color:#f3ede4;font:600 16px/1 var(--ui);cursor:pointer;transition:background-color .15s}
+.replay:hover{background:rgba(44,39,33,.92)}
+.replay svg{width:18px;height:18px}
+.page.clean{padding:0}
+.page.clean .player{max-width:none}
+.page.clean .frame{position:fixed;inset:0;width:auto;aspect-ratio:auto;border-radius:0;box-shadow:none;background:#000}
+.page.clean .controls,.page.clean .replay{display:none!important}
+
+/* ---------- scène : béton, noyer, laiton (couleurs explicites) ---------- */
+.stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#161411;color:#f1ebe3;font-family:var(--ui);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;line-height:1.2;user-select:none}
+.stage *{box-sizing:border-box}
+.bgl{position:absolute;inset:0;background:
+  radial-gradient(1200px 820px at 18% 10%,rgba(74,63,50,.55) 0%,rgba(74,63,50,0) 65%),
+  radial-gradient(1100px 800px at 90% 100%,rgba(52,58,66,.5) 0%,rgba(52,58,66,0) 62%),
+  linear-gradient(180deg,#1b1915 0%,#121110 100%)}
+.grid-bg{position:absolute;inset:0;background-image:
+  linear-gradient(90deg,rgba(255,236,214,.05) 0 1px,transparent 1px),
+  linear-gradient(180deg,rgba(255,236,214,.05) 0 1px,transparent 1px),
+  linear-gradient(90deg,rgba(255,236,214,.022) 0 1px,transparent 1px),
+  linear-gradient(180deg,rgba(255,236,214,.022) 0 1px,transparent 1px);
+  background-size:240px 240px,240px 240px,48px 48px,48px 48px;background-position:0 0,0 0,0 0,0 0}
+.sheet{position:absolute;left:36px;top:36px;right:36px;bottom:36px;border:1px solid rgba(255,236,214,.07);pointer-events:none}
+.sheet i{position:absolute;width:22px;height:22px;border-color:rgba(220,170,94,.55);border-style:solid;border-width:0}
+.sheet i:nth-child(1){left:-1px;top:-1px;border-left-width:2px;border-top-width:2px}
+.sheet i:nth-child(2){right:-1px;top:-1px;border-right-width:2px;border-top-width:2px}
+.sheet i:nth-child(3){left:-1px;bottom:-1px;border-left-width:2px;border-bottom-width:2px}
+.sheet i:nth-child(4){right:-1px;bottom:-1px;border-right-width:2px;border-bottom-width:2px}
+.blob{position:absolute;left:0;top:0;width:1500px;height:1500px;margin:-750px 0 0 -750px;border-radius:50%;pointer-events:none}
+.b1{background:radial-gradient(closest-side,rgba(143,182,240,.10),rgba(143,182,240,0))}
+.b2{background:radial-gradient(closest-side,rgba(220,170,94,.08),rgba(220,170,94,0))}
+.spot{position:absolute;left:0;top:0;width:1300px;height:1300px;margin:-650px 0 0 -650px;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(255,228,196,.10),rgba(255,228,196,.035) 45%,rgba(255,228,196,0) 100%)}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 80% 76% at 50% 52%,rgba(0,0,0,0) 58%,rgba(5,4,3,.55) 100%)}
+.scrim{position:absolute;left:0;top:0;width:1920px;height:300px;pointer-events:none;background:linear-gradient(180deg,rgba(20,18,15,.97) 0%,rgba(20,18,15,.86) 48%,rgba(20,18,15,0) 100%)}
+.world{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
+
+.win{position:absolute;border-radius:6px;overflow:hidden;color:#f1ebe3;transform-origin:50% 50%;
+  background:linear-gradient(170deg,#28241f 0%,#201d19 40%,#1d1a16 100%);
+  border:1px solid rgba(255,236,214,.13);
+  box-shadow:0 60px 110px -40px rgba(0,0,0,.85),0 0 0 1px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,240,222,.08)}
+.tb{height:56px;display:flex;align-items:center;gap:10px;padding:0 22px;border-bottom:1px solid rgba(255,236,214,.08);background:rgba(255,236,214,.025)}
+.dot{width:12px;height:12px;border-radius:50%;background:rgba(255,236,214,.16)}
+.tb-app{margin-left:14px;font:500 24px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#b6ab9d}
+.tb-sp{flex:1}
+.tb-info{font:400 24px/1 var(--ui);color:#b3a99c}
+.dimmer{position:absolute;inset:0;background:#0d0c0a;pointer-events:none;opacity:0}
+
+/* agenda */
+.cal{left:40px;top:250px;width:1240px;height:776px}
+.cal-head{position:absolute;left:0;top:56px;width:100%;height:64px;display:flex}
+.cal-head .g{width:88px;flex:none}
+.cal-day{width:288px;flex:none;display:flex;align-items:baseline;gap:10px;padding:14px 0 0 20px;font-size:26px;color:#b3a99c}
+.cal-day b{font-size:34px;font-weight:500;color:#f4eee6}
+.cal-ad{position:absolute;left:0;top:120px;width:100%;height:56px;border-top:1px solid rgba(255,236,214,.06);border-bottom:1px solid rgba(255,236,214,.1)}
+.cal-ad .g{position:absolute;left:0;top:0;width:84px;height:56px;display:flex;align-items:center;justify-content:flex-end;font:400 24px var(--ui);color:#a1978a}
+.cal-adglow{position:absolute;left:88px;right:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(143,182,240,0),rgba(143,182,240,.12) 50%,rgba(143,182,240,0));opacity:0}
+.cal-grid{position:absolute;left:0;top:176px;width:100%;height:600px;background-image:repeating-linear-gradient(180deg,rgba(255,236,214,.07) 0 1px,transparent 1px 75px)}
+.vl{position:absolute;top:56px;bottom:0;width:1px;background:rgba(255,236,214,.07)}
+.hr{position:absolute;left:0;width:78px;text-align:right;font:400 24px/1 var(--mono);color:#968c7f;transform:translateY(-50%)}
+.ev{position:absolute;border-radius:4px;padding:8px 12px 8px 17px;overflow:hidden;color:#f5f8fd;
+  background:linear-gradient(180deg,rgba(143,182,240,.36),rgba(143,182,240,.24));box-shadow:inset 4px 0 0 #8fb6f0,0 10px 22px -10px rgba(0,0,0,.6)}
+.ev b{display:block;font-weight:600;font-size:26px;line-height:1.12;letter-spacing:-.005em}
+.ev small{display:block;margin-top:4px;font:400 24px/1.1 var(--mono);color:#d3e0f4}
+.ev.teal{background:linear-gradient(180deg,rgba(134,203,187,.32),rgba(134,203,187,.2));box-shadow:inset 4px 0 0 #86cbbb,0 10px 22px -10px rgba(0,0,0,.6)}
+.ev.draft{background:rgba(143,182,240,.12);box-shadow:inset 0 0 0 2px rgba(143,182,240,.8)}
+.ev.draft b{color:#d6e3f7}
+.ev .ph{color:#a9bcd9;font-weight:500}
+.ev.picked{box-shadow:inset 4px 0 0 #8fb6f0,0 0 0 2px #e3ecfb,0 18px 30px -10px rgba(0,0,0,.6)}
+.ev-ad{top:8px;height:40px;padding:0 12px 0 17px;display:flex;align-items:center}
+.ev-ad{padding-left:14px}
+.ev-ad b{font-size:24px;white-space:nowrap;letter-spacing:-.01em}
+.ghost{position:absolute;border-radius:4px;border:2px dashed rgba(143,182,240,.7);opacity:0;pointer-events:none}
+.fl{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(120% 140% at 0% 50%,rgba(255,255,255,.55),rgba(255,255,255,.08) 70%);border-radius:inherit}
+.fl.fw{background:radial-gradient(120% 160% at 0% 50%,rgba(220,170,94,.45),rgba(220,170,94,.05) 75%)}
+
+.pop{position:absolute;border-radius:8px;background:linear-gradient(176deg,#36312a,#2a2621);border:1px solid rgba(255,236,214,.15);box-shadow:0 44px 90px -24px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,240,222,.08)}
+.pop-top{height:44px;display:flex;align-items:center;justify-content:flex-end;gap:18px;padding:0 20px;color:#a99f92}
+.pop-top .grip{margin-right:auto;width:46px;height:5px;border-radius:2px;background:rgba(255,236,214,.16)}
+.pop-top .x{font-size:30px;line-height:1}
+.pop-top .ic{width:22px;height:22px;border-radius:3px;border:2px solid rgba(255,236,214,.24)}
+.pop-title{margin:0 28px;height:62px;display:flex;align-items:center;border-bottom:2px solid #8fb6f0;font-size:30px;font-weight:500;color:#f6f1ea;white-space:nowrap;overflow:hidden}
+.pop-title .ph{color:#988e81;font-weight:400}
+.caret{display:inline-block;width:2px;height:34px;background:#8fb6f0;margin-left:3px;flex:none}
+.pop-tabs{margin:14px 28px 2px;display:flex;gap:10px}
+.pop-tabs span{font-size:25px;padding:6px 14px;border-radius:4px;color:#b8ad9f}
+.pop-tabs .on{background:rgba(143,182,240,.18);color:#e0ebfb;font-weight:500}
+.ext{position:relative;margin:0 28px;overflow:hidden;height:110px}
+.ext.open{overflow:visible}
+.ext-in{padding-top:14px;height:110px}
+.ext-l{display:flex;align-items:center;gap:10px;height:34px;font-size:26px;font-weight:500;color:#e9bd78}
+.ext-l i{width:10px;height:10px;border-radius:1px;background:#dcaa5e;box-shadow:0 0 12px rgba(220,170,94,.8)}
+.ext-l em{margin-left:auto;font:400 24px var(--mono);font-style:normal;color:#a99f92}
+.selw{position:relative;z-index:5;margin-top:6px}
+.sel{position:relative;height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px 0 16px;border-radius:5px;border:1px solid rgba(220,170,94,.5);background:rgba(220,170,94,.08);font-size:26px;color:#f8f1e6;white-space:nowrap}
+.sel .phv{color:#a99f92}
+.sel svg{width:22px;height:22px;flex:none;opacity:.8}
+.prow{display:flex;align-items:center;gap:16px;margin:0 28px;height:54px;font-size:26px;color:#dcd3c7;white-space:nowrap}
+.prow svg{width:26px;height:26px;flex:none;opacity:.72}
+.cdot{width:16px;height:16px;border-radius:3px;background:#8fb6f0;margin:0 5px;flex:none}
+.pfoot{display:flex;align-items:center;justify-content:flex-end;gap:20px;padding:14px 28px 22px}
+.pmore{font-size:24px;color:#b3a99c}
+.save{font-size:26px;font-weight:600;color:#14120f;background:#8fb6f0;padding:10px 24px;border-radius:5px}
+.dd{position:absolute;left:0;right:0;top:calc(100% + 6px);padding:6px;border-radius:6px;background:#26221d;border:1px solid rgba(255,236,214,.16);box-shadow:0 34px 70px -12px rgba(0,0,0,.8);opacity:0}
+.opt{position:relative;height:50px;display:flex;align-items:center;padding:0 14px;border-radius:4px;font-size:26px;color:#e2d9cd;white-space:nowrap;overflow:hidden}
+.opt.ind{padding-left:30px;color:#d0c6b9}
+.opt .sp{color:#9b9184;margin:0 8px}
+.opt.hl{background:rgba(220,170,94,.2);color:#fff}
+.opt.cur::after{content:"✓";margin-left:auto;padding-left:16px;color:#dcaa5e;font-size:24px}
+.opt .sq{width:13px;height:13px;border-radius:2px;margin-right:12px;flex:none}
+.dd-q{height:50px;display:flex;align-items:center;gap:10px;padding:0 14px;margin-bottom:6px;border-radius:4px;background:rgba(255,236,214,.07);font-size:26px;color:#f4eee6}
+.dd-q svg{width:22px;height:22px;opacity:.7;flex:none}
+.dd-q .caret{height:28px}
+#dd2 .opt,#dd2 .dd-q{height:46px}
+
+/* fenêtre Asana : liste, puis panneau de tâche */
+.asana{left:1010px;top:300px;width:880px;height:700px}
+.apage,.ppage{position:absolute;left:0;top:56px;width:880px;bottom:0}
+.ppage{width:580px}
+.a-proj{height:76px;display:flex;align-items:center;gap:14px;padding:0 26px;font-size:32px;font-weight:600;letter-spacing:-.01em;color:#f6f1ea}
+.a-sq{width:30px;height:30px;border-radius:3px;flex:none;background:repeating-linear-gradient(100deg,#c98f4e 0 3px,#d9a463 3px 7px,#c4884a 7px 9px)}
+.a-th,.a-row{display:grid;grid-template-columns:48px 312px 146px 240px 1fr;align-items:center;padding-left:24px}
+.a-th{height:48px;font-size:24px;color:#a1978a;border-top:1px solid rgba(255,236,214,.08);border-bottom:1px solid rgba(255,236,214,.08)}
+.a-th span:first-child{grid-column:2}
+.a-sec{height:52px;display:flex;align-items:center;gap:10px;padding-left:28px;font-size:26px;font-weight:600;color:#d8cec1}
+.a-sec i{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:9px solid #a1978a}
+.a-row{position:relative;height:72px;border-bottom:1px solid rgba(255,236,214,.06);font-size:26px;color:#ddd4c8}
+.a-row .nm{font-size:26px;color:#f3ede5;line-height:1.14;padding-right:14px}
+.a-row .mut{color:#8a8073}
+.a-row.new{height:0;overflow:hidden}
+.a-row.sub .nm{display:flex;align-items:center;gap:12px}
+.a-row.sub .nm::before{content:"";width:18px;height:22px;margin-top:-14px;border-left:2px solid #8a8073;border-bottom:2px solid #8a8073;flex:none}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid #7d7468}
+.chip{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:4px;background:rgba(143,182,240,.17);color:#dde9fb;font-size:26px;font-weight:500;white-space:nowrap}
+.chip::before{content:"";width:11px;height:11px;border-radius:2px;background:#8fb6f0;flex:none}
+.dur small{display:block;font:500 24px/1.2 var(--ui);color:#e9bd78;margin-top:3px;white-space:nowrap}
+.cell{position:relative;display:flex;align-items:center;height:100%}
+.cell .fl{inset:12px -8px 12px -8px}
+.cell .dd{left:-10px;right:auto;width:300px;top:calc(100% - 6px)}
+
+.desc{left:1100px;top:790px;width:740px;padding:22px 28px 24px;border-radius:6px;background:linear-gradient(170deg,#302b25,#26221d);box-shadow:inset 4px 0 0 #dcaa5e,0 50px 90px -30px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,240,222,.1)}
+.desc .dl{font:500 24px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#ada294}
+.desc .dm{margin-top:14px;font-size:26px;color:#b8ad9f}
+.desc .dg{margin-top:10px;font:500 28px/1.2 var(--mono);color:#ecc07c;white-space:nowrap}
+.gtag{position:absolute;left:0;top:0;padding:5px 12px;border-radius:3px;font:500 24px/1.1 var(--mono);color:#1a1611;background:#e2b46a;box-shadow:0 8px 20px -6px rgba(0,0,0,.7);white-space:nowrap;opacity:0}
+
+/* panneau */
+.p-done{position:absolute;left:24px;top:22px;height:52px;display:inline-flex;align-items:center;gap:12px;padding:0 18px 0 12px;border-radius:5px;border:1px solid rgba(255,236,214,.22);font-size:26px;color:#e2d9cd;transform-origin:0 50%}
+.p-ck{width:28px;height:28px;border-radius:50%;border:2px solid #9b9184;display:grid;place-items:center;font-size:17px;line-height:1;color:transparent}
+.p-done.on{background:rgba(143,211,173,.16);border-color:rgba(143,211,173,.6);color:#d8f3e3}
+.p-done.on .p-ck{background:#8fd3ad;border-color:#8fd3ad;color:#14120f}
+.p-title{position:absolute;left:24px;right:24px;top:96px;font-size:32px;font-weight:600;line-height:1.18;color:#f6f1ea;letter-spacing:-.01em}
+.p-f{position:absolute;left:24px;right:24px;display:grid;grid-template-columns:160px 1fr;align-items:center;min-height:64px;border-top:1px solid rgba(255,236,214,.07)}
+.p-l{font-size:26px;color:#a1978a}
+.p-v{position:relative;font-size:26px;color:#ede5da}
+.p-v small{display:block;font-size:24px;color:#ada294;margin-top:2px}
+.p-v.mono{font:500 24px var(--mono);color:#ecc07c}
+.p-v .fl{inset:-8px -10px}
+.roll{display:block;height:36px;overflow:hidden;position:relative}
+.roll-in{display:flex;flex-direction:column}
+.roll-in span{display:block;height:36px;line-height:36px;white-space:nowrap}
+.days{left:24px;top:262px;display:flex;gap:8px;padding:8px;transform-origin:50% 0}
+.days span{padding:10px 12px;border-radius:4px;font-size:26px;color:#d8cec1;background:rgba(255,236,214,.05);white-space:nowrap}
+.days span.now{box-shadow:inset 0 0 0 1px rgba(143,182,240,.6)}
+.days span.hl{background:rgba(220,170,94,.22);color:#fff}
+.days span.on{background:#8fb6f0;color:#14120f;font-weight:600}
+.g-h{position:absolute;left:24px;right:24px;height:52px;display:flex;align-items:center;gap:12px;font-size:26px;font-weight:600;color:#f3ede5}
+.g-h i{width:22px;height:22px;border-radius:3px;flex:none}
+.pr{position:absolute;left:24px;right:24px;height:56px;display:flex;align-items:center;gap:14px;padding:0 14px;border-radius:4px;font-size:26px;color:#e2d9cd;background:rgba(255,236,214,.035);border:1px solid rgba(255,236,214,.07)}
+.pr .chk{flex:none;width:22px;height:22px}
+.pr.mv{background:#3a342d;border-color:rgba(220,170,94,.5)}
+
+/* appareils et serveur */
+.dev{position:absolute}
+.bez{position:absolute;border-radius:7px;background:#0c0b09;border:1px solid rgba(255,236,214,.16);box-shadow:0 34px 70px -24px rgba(0,0,0,.85),inset 0 0 0 9px #1f1c18}
+.scr{position:absolute;left:10px;top:10px;right:10px;bottom:10px;border-radius:2px;overflow:hidden;background:#0a0908}
+.off{position:absolute;inset:0;display:grid;place-items:center;font:500 25px var(--mono);color:#8f8578;letter-spacing:.04em;opacity:0}
+.mac-base{position:absolute;height:20px;background:linear-gradient(#38332c,#221f1b);clip-path:polygon(5% 0,95% 0,100% 100%,0 100%);border-radius:0 0 8px 8px}
+.pc-neck{position:absolute;background:linear-gradient(90deg,#221f1b,#38332c,#221f1b)}
+.pc-foot{position:absolute;height:12px;border-radius:3px;background:#332e28}
+.dev-l{position:absolute;font:500 26px/1 var(--ui);letter-spacing:.02em;color:#b8ad9f;text-align:center}
+.phone{left:190px;top:322px;width:270px;height:520px;border-radius:38px;background:#0c0b09;border:1px solid rgba(255,236,214,.18);box-shadow:inset 0 0 0 8px #221f1b,0 40px 70px -20px rgba(0,0,0,.85)}
+.ph-notch{position:absolute;left:50%;top:16px;width:72px;height:20px;margin-left:-36px;border-radius:10px;background:#050403}
+.ph-scr{position:absolute;left:8px;top:8px;right:8px;bottom:8px;border-radius:30px;overflow:hidden;background:linear-gradient(180deg,#2a2621,#1b1915);padding:54px 16px 16px}
+.ph-app{font:500 22px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#e9bd78}
+.ph-card{margin-top:14px;padding:14px 13px;border-radius:8px;background:rgba(255,236,214,.06);border:1px solid rgba(255,236,214,.09)}
+.ph-t{font-size:26px;font-weight:600;line-height:1.15;color:#f6f1ea}
+.ph-l{margin-top:14px;font-size:22px;color:#ada294}
+.ph-v{position:relative;font-size:26px;color:#ecc07c;font-weight:500}
+.ph-v .roll,.ph-v .roll-in span{height:34px;line-height:34px}
+.ph-v.ag{font-size:24px;color:#dde9fb;font-weight:500;margin-top:2px}
+.ph-rows i{display:block;height:12px;border-radius:2px;background:rgba(255,236,214,.08);margin-top:16px}
+.touch{position:absolute;left:84px;top:236px;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.6),rgba(255,255,255,.14) 70%,rgba(255,255,255,0));opacity:0}
+.server{position:absolute;left:820px;top:330px;width:280px;height:300px}
+.slab{position:absolute;left:0;right:0;height:88px;border-radius:5px;display:flex;align-items:center;gap:14px;padding:0 20px;font:500 24px var(--mono);color:#e2d9cd;
+  background:linear-gradient(165deg,#36312a,#26221d);border:1px solid rgba(255,236,214,.18);box-shadow:0 24px 50px -18px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,240,222,.12)}
+.led{position:relative;width:14px;height:14px;border-radius:50%;background:#3b352e;flex:none}
+.led i{position:absolute;inset:-1px;border-radius:50%;opacity:.5}
+.led.a i{background:#dcaa5e;box-shadow:0 0 16px 4px rgba(220,170,94,.75)}
+.led.g i{background:#8fb6f0;box-shadow:0 0 16px 4px rgba(143,182,240,.75)}
+.vent{display:flex;gap:9px;width:100%}
+.vent i{flex:1;height:34px;border-radius:2px;background:repeating-linear-gradient(180deg,rgba(255,236,214,.13) 0 2px,transparent 2px 7px)}
+.srv-l{position:absolute;left:610px;top:654px;width:700px;text-align:center}
+.srv-l b{display:block;font-size:30px;font-weight:500;color:#f3ede5}
+.srv-l span{display:block;margin-top:8px;font-size:26px;color:#b8ad9f}
+.srv-n{position:absolute;left:560px;top:756px;width:800px;text-align:center}
+.srv-n span{display:inline-block;padding:11px 20px;border-radius:4px;font:500 28px/1.2 var(--mono);color:#ede5da;background:rgba(255,236,214,.06);border:1px solid rgba(255,236,214,.16)}
+.srv-n em{font-style:normal;color:#ecc07c}
+.callout{position:absolute;left:0;top:0;padding:12px 18px;border-radius:4px;font-size:28px;color:#f3ede5;background:#2a2621;border:1px solid rgba(143,182,240,.45);white-space:nowrap;box-shadow:0 20px 40px -16px rgba(0,0,0,.8)}
+.callout em{font-style:normal;color:#a9c7f5}
+
+/* cartouche */
+.plate{position:absolute;right:76px;top:62px;display:flex;align-items:stretch;border:1.5px solid rgba(220,170,94,.55);font:500 24px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#cfc4b6;background:rgba(20,18,15,.6)}
+.plate span{padding:10px 16px;white-space:nowrap}
+.plate span+span{border-left:1.5px solid rgba(220,170,94,.55);color:#ecc07c}
+
+/* titres plein écran */
+.s1{position:absolute;left:150px;top:196px}
+.ttl{margin:0;font:300 124px/1 var(--disp);font-stretch:82%;letter-spacing:-.025em;color:#f6f1ea;white-space:nowrap}
+.ln{display:block;overflow:hidden;padding-bottom:.12em;margin-bottom:-.08em}
+.ln>span{display:inline-block}
+.s1-p{margin:34px 0 0;font:400 40px/1.3 var(--ui);color:#c3b8aa;letter-spacing:-.005em}
+.arr{display:inline-block;width:.86em;height:.5em;vertical-align:.12em;margin:0 .2em 0 .22em;overflow:visible}
+.caps{position:absolute;left:0;top:0}
+.cap{position:absolute;left:112px;top:62px;width:1400px}
+.cap-l{font:500 24px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#b8ad9f;white-space:nowrap}
+.cap-l b{color:#e2b46a;font-weight:500;margin-right:16px}
+.cap-h{margin-top:16px;font:300 60px/1.06 var(--disp);font-stretch:85%;letter-spacing:-.015em;color:#f6f1ea}
+.cap-s{position:absolute;left:0;top:118px;font:400 30px/1.3 var(--ui);color:#c8bdaf;white-space:nowrap}
+.cap-s.em{font-size:34px;font-weight:500;color:#ecc07c;top:116px}
+.cap-s.two{top:186px}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.14em;margin-bottom:-.14em}
+.w>i{display:inline-block;font-style:normal}
+.s8{position:absolute;left:0;top:0;width:1920px;height:1080px}
+.g-lab{position:absolute;left:150px;top:268px;font:500 24px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#e2b46a}
+.gar{position:absolute;left:150px;transform-origin:0 0}
+.g-t{font:300 66px/1.08 var(--disp);font-stretch:85%;letter-spacing:-.015em;color:#f6f1ea;white-space:nowrap}
+.g-s{margin-top:10px;font:400 30px/1.3 var(--ui);color:#b8ad9f}
+.node{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(220,170,94,.28),0 0 20px 5px rgba(220,170,94,.55);opacity:0}
+.fin{position:absolute;left:150px;top:196px}
+.fin-s{margin:30px 0 0;font:400 40px/1.2 var(--ui);color:#c3b8aa}
+.fin-s i{font-style:normal;color:#e2b46a;margin:0 .3em}
+.beams{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:visible;pointer-events:none}
+.mouse{position:absolute;left:0;top:0;width:40px;height:50px;margin:-3px 0 0 -4px;transform-origin:4px 3px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55));opacity:0}
+.rip{position:absolute;left:0;top:0;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid rgba(255,248,238,.9);opacity:0}
+</style>
+
+<div class="page" id="page">
+ <div class="player">
+  <div class="frame" id="frame">
+   <div class="viz" role="img" aria-label="Animation d’une minute : l’outil Asana ↔ Google Agenda, une extension Chrome qui synchronise rendez-vous et tâches dans les deux sens, avec un serveur facultatif.">
+   <div class="stage" id="stage" aria-hidden="true">
+    <div class="bgl"></div>
+    <div class="grid-bg"></div>
+    <div class="blob b1" id="blob1"></div>
+    <div class="blob b2" id="blob2"></div>
+    <div class="spot" id="spot"></div>
+    <div class="sheet"><i></i><i></i><i></i><i></i></div>
+
+    <div class="world" id="world">
+     <!-- appareils (scène 7) -->
+     <div id="devices">
+      <div class="dev" id="devPc">
+       <div class="bez" id="pcBez" style="left:1380px;top:640px;width:440px;height:280px"><div class="scr"><div class="off" id="pcOff">éteint</div></div></div>
+       <div class="pc-neck" style="left:1576px;top:920px;width:48px;height:42px"></div>
+       <div class="pc-foot" style="left:1510px;top:960px;width:180px"></div>
+       <div class="dev-l" style="left:1380px;top:990px;width:440px">PC</div>
+      </div>
+      <div class="dev" id="devMac">
+       <div class="bez" id="macBez" style="left:1380px;top:280px;width:400px;height:260px"><div class="scr"><div class="off" id="macOff">Chrome fermé</div></div></div>
+       <div class="mac-base" style="left:1346px;top:540px;width:468px"></div>
+       <div class="dev-l" style="left:1380px;top:582px;width:400px">Mac</div>
+      </div>
+      <div class="dev phone" id="devPhone">
+       <div class="ph-scr">
+        <div class="ph-app">Asana</div>
+        <div class="ph-card">
+         <div class="ph-t">Rendez‑vous showroom</div>
+         <div class="ph-l">Échéance</div>
+         <div class="ph-v"><span class="roll"><span class="roll-in" id="phRoll"><span>mer. 15 oct.</span><span>jeu. 16 oct.</span></span></span><i class="fl fw" id="phFl"></i></div>
+         <div class="ph-l">Agenda</div>
+         <div class="ph-v ag">Agenda atelier</div>
+        </div>
+        <div class="ph-rows"><i style="width:80%"></i><i style="width:64%"></i><i style="width:72%"></i></div>
+       </div>
+       <div class="ph-notch"></div>
+       <div class="touch" id="touch"></div>
+      </div>
+      <div class="dev-l" id="phL" style="left:190px;top:866px;width:270px">iPhone</div>
+      <div class="server" id="server">
+       <div class="slab" id="slabA" style="top:0"><span class="led a"><i id="ledA"></i></span>Asana</div>
+       <div class="slab" id="slabG" style="top:106px"><span class="led g"><i id="ledG"></i></span>Google Agenda</div>
+       <div class="slab" style="top:212px"><div class="vent"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      </div>
+      <div class="srv-l" id="srvL"><b>Serveur de synchronisation</b><span>Cloudflare · offre gratuite · facultatif</span></div>
+      <div class="srv-n" id="srvN"><span>notifications instantanées&nbsp;: <em>Asana 12/12</em></span></div>
+     </div>
+
+     <!-- Google Agenda -->
+     <div class="win cal" id="cal">
+      <div class="tb"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span class="tb-app">Google Agenda</span><span class="tb-sp"></span><span class="tb-info">4&nbsp;jours · 14 – 17 octobre</span></div>
+      <div class="cal-head"><div class="g"></div>
+       <div class="cal-day"><span>mar.</span><b>14</b></div><div class="cal-day"><span>mer.</span><b>15</b></div><div class="cal-day"><span>jeu.</span><b>16</b></div><div class="cal-day"><span>ven.</span><b>17</b></div>
+      </div>
+      <div class="cal-ad"><div class="g">Journée</div><div class="cal-adglow" id="adGlow"></div>
+       <div class="ev ev-ad" id="evShow"><b>Rendez-vous showroom</b><i class="fl"></i></div>
+      </div>
+      <div class="vl" style="left:88px"></div><div class="vl" style="left:376px"></div><div class="vl" style="left:664px"></div><div class="vl" style="left:952px"></div>
+      <div class="cal-grid" id="grid">
+       <span class="hr" style="top:75px">10 h</span><span class="hr" style="top:150px">11 h</span><span class="hr" style="top:225px">12 h</span><span class="hr" style="top:300px">13 h</span><span class="hr" style="top:375px">14 h</span><span class="hr" style="top:450px">15 h</span><span class="hr" style="top:525px">16 h</span>
+       <div class="ev teal" id="evPose" style="left:93px;top:2px;width:278px;height:108px"><b>Pose escalier — Cèdre</b><small>9:00 – 10:30</small></div>
+       <div class="ev" id="evMetre" style="left:381px;top:77px;width:278px;height:108px"><b>Métré salle de bain</b><small>10:00 – 11:30</small></div>
+       <div class="ev" id="evQuinc" style="left:669px;top:152px;width:278px;height:108px"><b id="evQuincT">Commande quincaillerie</b><small>11:00 – 12:30</small><i class="fl"></i></div>
+       <div class="ev teal" id="evLivr" style="left:957px;top:2px;width:278px;height:108px"><b>Livraison luminaires</b><small>9:00 – 10:30</small></div>
+       <div class="ghost" id="evGhost" style="left:93px;top:377px;width:278px;height:108px"></div>
+       <div class="ev" id="evVisite" style="left:93px;top:377px;width:278px;height:108px"><b id="evVisiteT">Visite chantier — Cuisine Lavande</b><small id="evVisiteS">14:00 – 15:30</small><i class="fl"></i></div>
+      </div>
+
+      <!-- fenêtre de création (scène 2) -->
+      <div class="pop" id="pop" style="left:420px;top:126px;width:610px">
+       <div class="pop-top"><span class="grip"></span><span class="x">×</span></div>
+       <div class="pop-title"><span id="popT"></span><i class="caret" id="popCaret"></i></div>
+       <div class="pop-tabs"><span class="on">Événement</span></div>
+       <div class="ext" id="popExt"><div class="ext-in">
+        <div class="ext-l"><i></i>Projet Asana<em>ajoutée par l’extension</em></div>
+        <div class="selw"><div class="sel" id="popSel"><span id="popSelV"></span><svg viewBox="0 0 24 24" fill="none" stroke="#eadfcf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><i class="fl fw" id="popSelFl"></i></div>
+         <div class="dd" id="dd1">
+          <div class="opt">Aucun</div>
+          <div class="opt">Chantier cuisine</div>
+          <div class="opt ind" id="o1c">Chantier cuisine<span class="sp">›</span>En cours</div>
+          <div class="opt ind">Chantier cuisine<span class="sp">›</span>À commander</div>
+          <div class="opt">Escalier Cèdre</div>
+          <div class="opt">Showroom</div>
+         </div></div>
+       </div></div>
+       <div class="prow"><svg viewBox="0 0 24 24" fill="none" stroke="#e2d9cd" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>mardi 14 octobre · 14:00 – 15:30</div>
+       <div class="prow"><span class="cdot"></span>Agenda atelier</div>
+       <div class="pfoot"><span class="pmore">Autres options</span><span class="save" id="popSave">Enregistrer</span></div>
+      </div>
+
+      <!-- fenêtre de création (scène 3) -->
+      <div class="pop" id="pop2" style="left:48px;top:122px;width:600px">
+       <div class="pop-top"><span class="grip"></span><span class="x">×</span></div>
+       <div class="pop-title"><span id="pop2T"></span><i class="caret" id="pop2Caret"></i></div>
+       <div class="pop-tabs"><span class="on">Événement</span></div>
+       <div class="ext" id="pop2ExtA"><div class="ext-in">
+        <div class="ext-l"><i></i>Projet Asana</div>
+        <div class="selw"><div class="sel" id="pop2Sel"><span id="pop2SelV"></span><svg viewBox="0 0 24 24" fill="none" stroke="#eadfcf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><i class="fl fw" id="pop2SelFl"></i></div>
+         <div class="dd" id="dd2p">
+          <div class="opt">Aucun</div>
+          <div class="opt">Chantier cuisine</div>
+          <div class="opt" id="o2pEsc">Escalier Cèdre</div>
+          <div class="opt">Showroom</div>
+         </div></div>
+       </div></div>
+       <div class="ext" id="pop2Ext"><div class="ext-in">
+        <div class="ext-l"><i></i>Sous-tâche de</div>
+        <div class="selw"><div class="sel" id="pop2Sub"><span id="pop2SubV"></span><svg viewBox="0 0 24 24" fill="none" stroke="#eadfcf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><i class="fl fw" id="pop2SubFl"></i></div>
+         <div class="dd" id="dd2">
+          <div class="dd-q"><svg viewBox="0 0 24 24" fill="none" stroke="#e2d9cd" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span id="dd2Q"></span><i class="caret" id="dd2Caret"></i></div>
+          <div class="opt" id="o2a">Aucune</div>
+          <div class="opt" id="o2b">Relevé de cotes</div>
+          <div class="opt" id="o2d">Devis escalier sur mesure</div>
+          <div class="opt" id="o2c">Choix essence de bois</div>
+         </div></div>
+       </div></div>
+       <div class="prow"><svg viewBox="0 0 24 24" fill="none" stroke="#e2d9cd" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>jeudi 16 octobre · 11:00 – 12:30</div>
+       <div class="pfoot"><span class="pmore">Autres options</span><span class="save" id="pop2Save">Enregistrer</span></div>
+      </div>
+
+      <!-- petite fenêtre de détail (scène 6) -->
+      <div class="pop" id="bub" style="left:690px;top:186px;width:540px">
+       <div class="pop-top"><span class="ic"></span><span class="ic"></span><span class="x">×</span></div>
+       <div style="margin:0 28px;display:flex;align-items:center;gap:16px;font-size:30px;font-weight:500;color:#f6f1ea"><span class="cdot" style="width:20px;height:20px;margin:0"></span>Métré salle de bain</div>
+       <div style="margin:8px 28px 4px 64px;font-size:25px;color:#c3b8aa">mercredi 15 octobre · 10:00 – 11:30</div>
+       <div class="ext open" style="margin-bottom:22px"><div class="ext-in">
+        <div class="ext-l"><i></i>Projet Asana<em>tâche liée</em></div>
+        <div class="selw"><div class="sel" id="bubSel"><span id="bubSelV"></span><svg viewBox="0 0 24 24" fill="none" stroke="#eadfcf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><i class="fl fw" id="bubSelFl"></i></div>
+         <div class="dd" id="dd3">
+          <div class="opt cur">Chantier cuisine</div>
+          <div class="opt">Escalier Cèdre</div>
+          <div class="opt" id="o3roy">Salle de bain Azur</div>
+          <div class="opt">Showroom</div>
+         </div></div>
+       </div></div>
+      </div>
+      <div class="dimmer" id="calDim"></div>
+     </div>
+
+     <!-- fenêtre Asana -->
+     <div class="win asana" id="asana">
+      <div class="tb"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span class="tb-app">Asana</span><span class="tb-sp"></span><span class="tb-info" id="asInfo">Liste</span></div>
+      <div class="apage" id="apCuisine">
+       <div class="a-proj"><span class="a-sq"></span>Chantier cuisine</div>
+       <div class="a-th"><span>Nom de la tâche</span><span>Échéance</span><span>Agenda</span><span>Durée</span></div>
+       <div class="a-sec"><i></i>En cours</div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Mesures plan de travail</span><span>lun. 13</span><span><b class="chip">Agenda atelier</b></span><span>1</span></div>
+       <div class="a-row new" id="rVisite" style="border-bottom-color:rgba(220,170,94,.3)"><i class="fl fw" id="rVisiteFl" style="inset:0;border-radius:0"></i>
+        <i class="chk"></i><span class="nm" id="cvName">Visite chantier — Cuisine Lavande</span><span class="cell" id="cvDue">mar. 14:00</span><span class="cell" id="cvAg"><b class="chip">Agenda atelier</b></span><span class="cell dur" id="cvDur"><span>1,5<small>=&nbsp;1&nbsp;h&nbsp;30</small></span></span>
+       </div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Choix des façades</span><span>mer. 15</span><span class="mut">—</span><span></span></div>
+       <div class="a-sec"><i></i>À commander</div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Plan de travail quartz</span><span class="mut">—</span><span class="mut">—</span><span></span></div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Poignées laiton</span><span class="mut">—</span><span class="mut">—</span><span></span></div>
+      </div>
+      <div class="apage" id="apEsc">
+       <div class="a-proj"><span class="a-sq"></span>Escalier Cèdre</div>
+       <div class="a-th"><span>Nom de la tâche</span><span>Échéance</span><span>Agenda</span><span>Durée</span></div>
+       <div class="a-sec"><i></i>Devis</div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Relevé de cotes</span><span>lun. 13</span><span><b class="chip">Agenda atelier</b></span><span>2</span></div>
+       <div class="a-row" id="rParent"><i class="chk"></i><span class="nm">Devis escalier sur mesure</span><span>ven. 17</span><span class="mut">—</span><span></span></div>
+       <div class="a-row new sub" id="rSub" style="border-bottom-color:rgba(220,170,94,.3)"><i class="fl fw" id="rSubFl" style="inset:0;border-radius:0"></i>
+        <i></i><span class="nm" id="csName">Commande quincaillerie</span><span class="cell" id="csDue">jeu. 11:00</span><span></span><span></span>
+       </div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Choix essence de bois</span><span class="mut">—</span><span class="mut">—</span><span></span></div>
+       <div class="a-sec"><i></i>Fabrication</div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Découpe des limons</span><span class="mut">—</span><span class="mut">—</span><span></span></div>
+      </div>
+      <div class="apage" id="apShow">
+       <div class="a-proj"><span class="a-sq"></span>Showroom</div>
+       <div class="a-th"><span>Nom de la tâche</span><span>Échéance</span><span>Agenda</span><span>Durée</span></div>
+       <div class="a-sec"><i></i>Rendez-vous</div>
+       <div class="a-row" id="rShow"><i class="chk"></i><span class="nm">Rendez-vous showroom</span><span>mer. 15</span><span class="cell" id="cShowAg"><span class="mut" id="cShowDash" style="padding-left:12px">—</span><b class="chip" id="cShowChip" style="position:absolute;left:0">Agenda atelier</b><i class="fl fw" id="cShowFl"></i>
+         <div class="dd" id="dd4"><div class="opt">—</div><div class="opt" id="o4mel"><span class="sq" style="background:#8fb6f0"></span>Agenda atelier</div></div></span><span></span></div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Échantillons carrelage</span><span class="mut">—</span><span class="mut">—</span><span></span></div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Présentoir luminaires</span><span>ven. 17</span><span class="mut">—</span><span></span></div>
+       <div class="a-sec"><i></i>Suivi</div>
+       <div class="a-row"><i class="chk"></i><span class="nm">Relance devis Azur</span><span class="mut">—</span><span class="mut">—</span><span></span></div>
+      </div>
+      <div class="ppage" id="ppTask">
+       <div class="p-done" id="pDone"><span class="p-ck">✓</span><span id="pDoneT">Marquer comme terminée</span></div>
+       <div class="p-title">Visite chantier — Cuisine Lavande</div>
+       <div class="p-f" style="top:198px"><span class="p-l">Échéance</span><span class="p-v" id="pDue"><span class="roll"><span class="roll-in" id="pDueIn"><span>mar. 14 oct. · 14:00</span><span>jeu. 16 oct. · 14:00</span><span>ven. 17 oct. · 14:00</span></span></span><i class="fl fw" id="pDueFl"></i></span></div>
+       <div class="p-f" style="top:262px;min-height:88px"><span class="p-l">Projets</span><span class="p-v">Chantier cuisine<small>› En cours</small></span></div>
+       <div class="p-f" style="top:350px"><span class="p-l">Agenda</span><span class="p-v"><b class="chip">Agenda atelier</b></span></div>
+       <div class="p-f" style="top:414px"><span class="p-l">Durée</span><span class="p-v">1,5</span></div>
+       <div class="p-f" style="top:478px;min-height:96px"><span class="p-l">Description</span><span class="p-v mono" style="font-family:var(--ui);font-size:24px;color:#ada294">Lieu, visio, description…<br><span style="font:500 24px var(--mono);color:#ecc07c">GCAL-ID: 5q1c8o2j7vk3</span></span></div>
+       <div class="pop days" id="days"><span>mar. 14</span><span>mer. 15</span><span id="dJeu">jeu. 16</span><span id="dVen">ven. 17</span></div>
+      </div>
+      <div class="ppage" id="ppProj">
+       <div class="g-h" style="top:18px"><i style="background:repeating-linear-gradient(100deg,#c98f4e 0 3px,#d9a463 3px 7px,#c4884a 7px 9px)"></i>Chantier cuisine</div>
+       <div class="pr" style="top:78px"><i class="chk"></i>Mesures plan de travail</div>
+       <div class="pr" id="prFac" style="top:210px"><i class="chk"></i>Choix des façades</div>
+       <div class="g-h" style="top:300px"><i style="background:#86cbbb"></i>Salle de bain Azur</div>
+       <div class="pr" style="top:360px"><i class="chk"></i>Choix du carrelage</div>
+       <div class="pr" style="top:424px"><i class="chk"></i>Dépose baignoire</div>
+       <div class="pr" id="prMetre" style="top:144px"><i class="chk"></i>Métré salle de bain<i class="fl fw" id="prMetreFl"></i></div>
+      </div>
+     </div>
+
+     <!-- description de la tâche (scène 2) -->
+     <div class="win desc" id="desc">
+      <div class="dl">Description de la tâche</div>
+      <div class="dm">Lieu, visio et description de l’événement, puis&nbsp;:</div>
+      <div class="dg" id="descG"></div>
+     </div>
+    </div>
+
+    <svg class="beams" id="beams" viewBox="0 0 1920 1080" width="1920" height="1080"><defs></defs></svg>
+    <div class="gtag" id="gtag">GCAL-ID</div>
+    <div class="callout" id="pcCall">Rendez-vous showroom <em>→ jeu. 16</em></div>
+
+    <div class="scrim" id="scrim"></div>
+    <div class="plate" id="plate"><span>Atelier Ardoise</span><span id="plateN">Pl. 01 / 08</span></div>
+
+    <div class="s1" id="s1">
+     <h1 class="ttl"><span class="ln"><span id="s1a">Asana<svg class="arr" viewBox="0 0 90 52"><path d="M4 26h82M20 8L4 26l16 18M70 8l16 18-16 18" fill="none" stroke="url(#arrG1)" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/><defs><linearGradient id="arrG1" x1="0" y1="0" x2="90" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#dcaa5e"/><stop offset="1" stop-color="#8fb6f0"/></linearGradient></defs></svg>Google Agenda</span></span></h1>
+     <p class="s1-p"><span class="ln"><span id="s1c">Vos rendez-vous et vos tâches,</span></span><span class="ln"><span id="s1d">synchronisés dans les deux sens.</span></span></p>
+    </div>
+
+    <div class="caps" id="caps">
+     <div class="cap" id="cap2"><div class="cap-l"><b>02</b>Google Agenda → Asana</div><div class="cap-h split">Créez l’événement, la tâche suit.</div>
+      <div class="cap-s split" id="cap2a">Cliquez sur un créneau, donnez un titre.</div>
+      <div class="cap-s split" id="cap2b">La liste «&nbsp;Projet Asana&nbsp;» apparaît sous le titre.</div>
+      <div class="cap-s split" id="cap2c">Nom, échéance, agenda, durée&nbsp;: tout est repris.</div></div>
+     <div class="cap" id="cap3"><div class="cap-l"><b>03</b>Sous-tâches</div><div class="cap-h split">Ou en sous-tâche d’une tâche existante.</div>
+      <div class="cap-s split" id="cap3a">Choisissez d’abord le projet.</div>
+      <div class="cap-s split" id="cap3b">Puis la liste «&nbsp;Sous-tâche de&nbsp;», avec recherche.</div></div>
+     <div class="cap" id="cap4"><div class="cap-l"><b>04</b>Asana → Google Agenda</div><div class="cap-h split">Choisissez un agenda, l’événement apparaît.</div>
+      <div class="cap-s split" id="cap4a">Dans Asana, colonne «&nbsp;Agenda&nbsp;».</div>
+      <div class="cap-s split" id="cap4b">Échéance sans heure&nbsp;: sur toute la journée.</div></div>
+     <div class="cap" id="cap5"><div class="cap-l"><b>05</b>Dates dans les deux sens</div><div class="cap-h split">Déplacez d’un côté, l’autre suit.</div>
+      <div class="cap-s split" id="cap5a">Glissez l’événement, ou changez l’échéance.</div>
+      <div class="cap-s split" id="cap5b">Nom, description et «&nbsp;Terminée&nbsp;»&nbsp;: d’Asana vers Google Agenda.</div></div>
+     <div class="cap" id="cap6"><div class="cap-l"><b>06</b>Changer de projet</div><div class="cap-h split">Un autre projet, depuis l’agenda.</div>
+      <div class="cap-s split" id="cap6a">Clic sur l’événement&nbsp;: liste «&nbsp;Projet Asana&nbsp;».</div>
+      <div class="cap-s em split" id="cap6b">La tâche est déplacée, jamais supprimée.</div></div>
+     <div class="cap" id="cap7"><div class="cap-l"><b>07</b>Partout, même Chrome fermé</div><div class="cap-h split">Synchronisation en quelques secondes,<br>même ordinateur éteint.</div>
+      <div class="cap-s two split" id="cap7a">Sur l’iPhone, l’échéance change dans l’app Asana.</div>
+      <div class="cap-s two split" id="cap7b">Le serveur met Google Agenda à jour&nbsp;: le PC rallumé l’affiche déjà.</div></div>
+    </div>
+
+    <div class="s8" id="s8">
+     <div class="g-lab" id="gLab">Garanties</div>
+     <div class="node" id="n1" style="left:112px;top:350px"></div>
+     <div class="node" id="n2" style="left:112px;top:540px"></div>
+     <div class="gar" id="g1" style="top:310px"><div class="g-t ln"><span id="g1t">Jamais de suppression.</span></div><div class="g-s ln" id="g1sl"><span id="g1s">Ni tâche, ni événement, ni champ.</span></div></div>
+     <div class="gar" id="g2" style="top:500px"><div class="g-t ln"><span id="g2t">Liaison par identifiant (GCAL-ID),</span></div><div class="g-t ln"><span id="g2u">jamais par titre.</span></div></div>
+     <div class="fin" id="fin">
+      <h2 class="ttl"><span class="ln"><span id="finT">Asana<svg class="arr" viewBox="0 0 90 52"><path d="M4 26h82M20 8L4 26l16 18M70 8l16 18-16 18" fill="none" stroke="url(#arrG2)" stroke-width="5" stroke-linecap="square" stroke-linejoin="miter"/><defs><linearGradient id="arrG2" x1="0" y1="0" x2="90" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#dcaa5e"/><stop offset="1" stop-color="#8fb6f0"/></linearGradient></defs></svg>Google Agenda</span></span></h2>
+      <p class="fin-s ln"><span id="finS">Extension Chrome<i>·</i>serveur facultatif</span></p>
+     </div>
+    </div>
+
+    <div class="rip" id="rip"></div>
+    <div class="mouse" id="cur"><svg width="40" height="50" viewBox="0 0 40 50"><path d="M4 3 L4 38 L13 30.5 L19.5 44.5 L25.6 41.8 L19.2 28 L31 28 Z" fill="#ffffff" stroke="#14110d" stroke-width="2.4" stroke-linejoin="round"/></svg></div>
+    <div class="vig"></div>
+   </div>
+   </div>
+   <button class="replay" id="replay" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Rejouer</button>
+  </div>
+
+  <div class="controls" id="controls">
+   <button class="btn" id="bPlay" type="button" aria-label="Lecture"><svg id="icPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg><svg id="icPause" viewBox="0 0 24 24" fill="currentColor" style="display:none" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><svg id="icReplay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg><span class="lbl" id="bPlayL">Lecture</span></button>
+   <button class="btn" id="bRestart" type="button" aria-label="Recommencer" title="Recommencer"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="5" width="3" height="14" rx="1"/><path d="M20 5v14L9 12z"/></svg></button>
+   <button class="btn" id="bPrev" type="button" aria-label="Chapitre précédent" title="Chapitre précédent (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+   <button class="btn" id="bNext" type="button" aria-label="Chapitre suivant" title="Chapitre suivant (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+   <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Position dans l’animation" aria-valuemin="0" aria-valuemax="65" aria-valuenow="0" aria-valuetext="0 s">
+    <div class="bar-track"><div class="bar-fill" id="fill"></div></div>
+    <div id="ticks"></div>
+    <div class="bar-thumb" id="thumb"></div>
+   </div>
+   <div class="time" id="time">0:00 / 1:05</div>
+   <div class="meta"><span class="chap" id="chap"><b>01</b>Ouverture</span><span class="hint" id="hint">Espace&nbsp;: lecture / pause · ← →&nbsp;: chapitres</span></div>
+  </div>
+  <p class="sr-only" id="live" aria-live="polite"></p>
+ </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+/* ===================== horloge, chapitres ===================== */
+const DUR = 65;
+const CH = [
+  { t: 0,    label: 'Ouverture',                  still: 3.6 },
+  { t: 5.0,  label: 'Google Agenda → Asana',      still: 16.6 },
+  { t: 17.4, label: 'Sous-tâches',                still: 25.2 },
+  { t: 26.0, label: 'Asana → Google Agenda',      still: 33.7 },
+  { t: 34.8, label: 'Dates dans les deux sens',   still: 43.1 },
+  { t: 44.0, label: 'Changer de projet',          still: 49.3 },
+  { t: 50.2, label: 'Partout, même Chrome fermé', still: 58.6 },
+  { t: 59.6, label: 'Garanties et fin',           still: 65 }
+];
+const COOL = '#8fb6f0', WARM = '#dcaa5e';
+
+/* ===================== outils ===================== */
+const $ = id => document.getElementById(id);
+const cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const E = {
+  lin: x => x,
+  o2: x => 1 - (1 - x) * (1 - x),
+  o3: x => 1 - Math.pow(1 - x, 3),
+  o4: x => 1 - Math.pow(1 - x, 4),
+  i2: x => x * x,
+  io2: x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2,
+  io3: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2,
+  expo: x => x <= 0 ? 0 : x >= 1 ? 1 : x < .5 ? Math.pow(2, 20 * x - 10) / 2 : (2 - Math.pow(2, -20 * x + 10)) / 2,
+  back: x => { const c1 = 1.3, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+};
+const P = (t, a, b, e = E.io3) => e(cl((t - a) / (b - a)));
+const L = (a, b, p) => a + (b - a) * p;
+const bump = (t, a, b) => { const p = cl((t - a) / (b - a)); return p <= 0 || p >= 1 ? 0 : Math.sin(Math.PI * p); };
+const flash = (t, a, b) => t < a ? 0 : (1 - P(t, a, b, E.o2)) * P(t, a, a + .08, E.lin);
+const r2 = v => Math.round(v * 100) / 100;
+
+function kf(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const k = keys[i];
+    if (t <= k[0]) { const p = (k[2] || E.io3)(cl((t - keys[i - 1][0]) / (k[0] - keys[i - 1][0]))); return L(keys[i - 1][1], k[1], p); }
+  }
+  return keys[keys.length - 1][1];
+}
+function track(keys, defs) {
+  let prev = Object.assign({}, defs);
+  const n = keys.map(k => { prev = Object.assign({}, prev, k[1]); return [k[0], prev, k[2] || E.io3]; });
+  const props = Object.keys(n[0][1]);
+  return t => {
+    if (t <= n[0][0]) return n[0][1];
+    for (let i = 1; i < n.length; i++) {
+      if (t <= n[i][0]) {
+        const a = n[i - 1], b = n[i], p = b[2](cl((t - a[0]) / (b[0] - a[0]))), o = {};
+        for (const k of props) o[k] = L(a[1][k], b[1][k], p);
+        return o;
+      }
+    }
+    return n[n.length - 1][1];
+  };
+}
+function st(el, prop, val) { const c = el._c || (el._c = {}); if (c[prop] !== val) { c[prop] = val; el.style[prop] = val; } }
+function op(el, v) { v = Math.round(cl(v) * 1000) / 1000; st(el, 'opacity', String(v)); st(el, 'visibility', v <= 0.001 ? 'hidden' : 'visible'); }
+function tf(el, v) { st(el, 'transform', v); }
+function tx(el, s) { if (el._t !== s) { el._t = s; el.textContent = s; } }
+function htm(el, s) { if (el._h !== s) { el._h = s; el.innerHTML = s; } }
+function cls(el, c, on) { const k = '_k' + c; if (el[k] !== on) { el[k] = on; el.classList.toggle(c, on); } }
+function typed(s, t, a, b) { return s.slice(0, Math.round(s.length * cl((t - a) / (b - a)))); }
+function mix(c1, c2, p) {
+  const a = parseInt(c1.slice(1), 16), b = parseInt(c2.slice(1), 16);
+  const r = Math.round(L(a >> 16, b >> 16, p)), g = Math.round(L((a >> 8) & 255, (b >> 8) & 255, p)), bl = Math.round(L(a & 255, b & 255, p));
+  return 'rgb(' + r + ',' + g + ',' + bl + ')';
+}
+const hm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+
+/* ===================== éléments ===================== */
+const stage = $('stage'), frame = $('frame'), world = $('world'), page = $('page');
+const els = {};
+document.querySelectorAll('.stage [id]').forEach(e => { els[e.id] = e; });
+const g = id => els[id] || $(id);
+
+/* découpe des légendes en mots */
+document.querySelectorAll('.split').forEach(el => {
+  const nodes = Array.from(el.childNodes); el.textContent = '';
+  nodes.forEach(nd => {
+    if (nd.nodeType === 3) {
+      const parts = nd.textContent.split(' ');
+      parts.forEach((w, i) => {
+        if (w) { const s = document.createElement('span'); s.className = 'w'; const ii = document.createElement('i'); ii.textContent = w; s.appendChild(ii); el.appendChild(s); }
+        if (i < parts.length - 1) el.appendChild(document.createTextNode(' '));
+      });
+    } else el.appendChild(nd);
+  });
+  el._w = Array.from(el.querySelectorAll('.w > i'));
+});
+
+const CAPS = [
+  { id: 'cap2', tin: 5.3,   tout: 17.25, subs: [['cap2a', 6.0, 8.45], ['cap2b', 8.6, 12.6], ['cap2c', 12.85, 17.25]] },
+  { id: 'cap3', tin: 17.75, tout: 25.75, subs: [['cap3a', 18.25, 20.95], ['cap3b', 21.1, 25.75]] },
+  { id: 'cap4', tin: 26.25, tout: 34.55, subs: [['cap4a', 27.0, 30.9], ['cap4b', 31.15, 34.55]] },
+  { id: 'cap5', tin: 35.1,  tout: 43.75, subs: [['cap5a', 35.9, 41.1], ['cap5b', 41.35, 43.75]] },
+  { id: 'cap6', tin: 44.3,  tout: 50.0,  subs: [['cap6a', 45.0, 47.4], ['cap6b', 47.6, 50.0]] },
+  { id: 'cap7', tin: 50.5,  tout: 59.35, subs: [['cap7a', 52.9, 55.35], ['cap7b', 55.6, 59.35]] }
+].map(c => {
+  const el = $(c.id);
+  return { el, tin: c.tin, tout: c.tout, label: el.querySelector('.cap-l'), head: el.querySelector('.cap-h'), subs: c.subs.map(s => ({ el: $(s[0]), tin: s[1], tout: s[2] })) };
+});
+
+/* ===================== faisceaux (SVG, sans filtres) ===================== */
+const NS = 'http://www.w3.org/2000/svg';
+const svg = $('beams'), defs = svg.querySelector('defs');
+const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+const BEAMS = [];
+for (let i = 0; i < 4; i++) {
+  const gr = mk('linearGradient', { id: 'bg' + i, gradientUnits: 'userSpaceOnUse' }, defs);
+  const s0 = mk('stop', { offset: '0' }, gr); mk('stop', { offset: '.5', 'stop-color': '#fff6ea' }, gr); const s2 = mk('stop', { offset: '1' }, gr);
+  const grp = mk('g', { style: 'display:none' }, svg);
+  const wide = mk('path', { fill: 'none', stroke: 'url(#bg' + i + ')', 'stroke-width': '22', 'stroke-linecap': 'round', opacity: '.10' }, grp);
+  const glow = mk('path', { fill: 'none', stroke: 'url(#bg' + i + ')', 'stroke-width': '8', 'stroke-linecap': 'round', opacity: '.32' }, grp);
+  const core = mk('path', { fill: 'none', stroke: 'url(#bg' + i + ')', 'stroke-width': '2.8', 'stroke-linecap': 'round' }, grp);
+  const ra = mk('circle', { r: '7', fill: 'none', 'stroke-width': '2.2' }, grp);
+  const rb = mk('circle', { r: '7', fill: 'none', 'stroke-width': '2.2' }, grp);
+  const hg = mk('circle', { r: '17', opacity: '.3' }, grp);
+  const hc = mk('circle', { r: '5.5', fill: '#ffffff' }, grp);
+  const parts = [];
+  for (let j = 0; j < 4; j++) parts.push([mk('circle', { r: '15' }, grp), mk('circle', { r: '5', fill: '#ffffff' }, grp)]);
+  BEAMS.push({ gr, s0, s2, grp, wide, glow, core, ra, rb, hg, hc, parts, _d: '' });
+}
+function setBeam(i, c) {
+  const B = BEAMS[i];
+  if (!c || c.alpha <= 0.002 || c.draw <= 0) { if (B._on !== false) { B._on = false; B.grp.style.display = 'none'; } return null; }
+  if (B._on !== true) { B._on = true; B.grp.style.display = ''; }
+  const a = c.a, b = c.b, ca = c.ca || COOL, cb = c.cb || WARM;
+  let d;
+  if (c.straight) d = 'M' + r2(a.x) + ',' + r2(a.y) + ' L' + r2(b.x) + ',' + r2(b.y);
+  else if (c.ctl) d = 'M' + r2(a.x) + ',' + r2(a.y) + ' C' + r2(a.x + c.ctl[0]) + ',' + r2(a.y + c.ctl[1]) + ' ' + r2(b.x + c.ctl[2]) + ',' + r2(b.y + c.ctl[3]) + ' ' + r2(b.x) + ',' + r2(b.y);
+  else if (c.va) {
+    const k = Math.max(90, Math.abs(b.x - a.x) * .45);
+    d = 'M' + r2(a.x) + ',' + r2(a.y) + ' C' + r2(a.x) + ',' + r2(a.y + c.va) + ' ' + r2(b.x - k) + ',' + r2(b.y) + ' ' + r2(b.x) + ',' + r2(b.y);
+  } else {
+    const dir = b.x >= a.x ? 1 : -1, k = Math.max(110, Math.abs(b.x - a.x) * .5) * dir, ay = c.arc || 0;
+    d = 'M' + r2(a.x) + ',' + r2(a.y) + ' C' + r2(a.x + k) + ',' + r2(a.y + ay) + ' ' + r2(b.x - k) + ',' + r2(b.y + ay) + ' ' + r2(b.x) + ',' + r2(b.y);
+  }
+  if (B._d !== d) { B._d = d; B.core.setAttribute('d', d); B.glow.setAttribute('d', d); B.wide.setAttribute('d', d); B._len = B.core.getTotalLength(); }
+  const len = B._len || 0.001;
+  const dash = len + ' ' + (len + 20), off = String(len * (1 - c.draw));
+  [B.core, B.glow, B.wide].forEach(p => { p.style.strokeDasharray = dash; p.style.strokeDashoffset = off; });
+  B.gr.setAttribute('x1', r2(a.x)); B.gr.setAttribute('y1', r2(a.y)); B.gr.setAttribute('x2', r2(b.x + (a.x === b.x ? 0.01 : 0))); B.gr.setAttribute('y2', r2(b.y + (a.y === b.y ? 0.01 : 0)));
+  B.s0.setAttribute('stop-color', ca); B.s2.setAttribute('stop-color', cb);
+  B.grp.style.opacity = String(Math.round(c.alpha * 1000) / 1000);
+  B.ra.setAttribute('cx', r2(a.x)); B.ra.setAttribute('cy', r2(a.y)); B.ra.setAttribute('stroke', ca); B.ra.style.opacity = c.rings === false ? 0 : 1;
+  B.rb.setAttribute('cx', r2(b.x)); B.rb.setAttribute('cy', r2(b.y)); B.rb.setAttribute('stroke', cb); B.rb.style.opacity = c.rings === false ? 0 : cl((c.draw - .96) * 25);
+  if (c.draw > 0 && c.draw < 1) {
+    const p = B.core.getPointAtLength(len * c.draw);
+    B.hg.setAttribute('cx', r2(p.x)); B.hg.setAttribute('cy', r2(p.y)); B.hc.setAttribute('cx', r2(p.x)); B.hc.setAttribute('cy', r2(p.y));
+    B.hg.setAttribute('fill', mix(ca, cb, c.draw)); B.hg.style.opacity = .35; B.hc.style.opacity = 1;
+  } else { B.hg.style.opacity = 0; B.hc.style.opacity = 0; }
+  const ps = (c.parts || []).filter(u => u > 0 && u < 1);
+  B.parts.forEach((pp, j) => {
+    if (j < ps.length) {
+      const u = ps[j], p = B.core.getPointAtLength(len * u), env = Math.min(1, Math.sin(Math.PI * u) * 1.6);
+      pp[0].setAttribute('cx', r2(p.x)); pp[0].setAttribute('cy', r2(p.y)); pp[1].setAttribute('cx', r2(p.x)); pp[1].setAttribute('cy', r2(p.y));
+      pp[0].setAttribute('fill', mix(ca, cb, u)); pp[0].style.opacity = r2(env * .35); pp[1].style.opacity = r2(env);
+    } else { pp[0].style.opacity = 0; pp[1].style.opacity = 0; }
+  });
+  return B;
+}
+
+/* ===================== géométrie ===================== */
+let K = 1, SR = null, RC = new Map();
+function R(id) {
+  if (RC.has(id)) return RC.get(id);
+  const r = g(id).getBoundingClientRect();
+  const o = { x: (r.left - SR.left) / K, y: (r.top - SR.top) / K, w: r.width / K, h: r.height / K };
+  RC.set(id, o); return o;
+}
+const at = (id, fx = .5, fy = .5) => () => { const r = R(id); return { x: r.x + r.w * fx, y: r.y + r.h * fy }; };
+/* x pris sur un élément, y sur un autre (ex. bord de fenêtre à la hauteur d'un champ) */
+const atXY = (idx, fx, idy, fy) => () => { const a = R(idx), b = R(idy); return { x: a.x + a.w * fx, y: b.y + b.h * fy }; };
+const fixed = (x, y) => () => ({ x, y });
+const evBot = () => { const r = R('evVisite'); return { x: r.x + r.w * .5, y: r.y + r.h - 7 }; };
+
+/* ===================== pistes ===================== */
+const WDEF = { x: 0, y: 0, s: 1, rx: 0, ry: 0, f: 1 };
+const CAL_TR = track([
+  [0, { x: 560, y: 180, s: .36, rx: 6, ry: 20 }],
+  [1.3, { y: 122 }, E.o3],
+  [4.4, { x: 550, y: 114, s: .37, ry: 18, rx: 5 }, E.io2],
+  [5.7, { x: 0, y: 0, s: 1, ry: 4, rx: 0 }, E.expo],
+  [50.4, {}],
+  [51.45, { x: 940, y: 142, s: .335, ry: 0, rx: 0, f: 0 }, E.expo],
+  [58.9, {}],
+  [60.3, { x: 560, y: 122, s: .36, rx: 6, ry: 20, f: 1 }, E.expo]
+], WDEF);
+const CAL_O = [[0, 0], [0.05, 0], [0.85, 1, E.o3], [52.2, 1], [52.6, 0, E.io2], [55.6, 0], [56.1, 1, E.o2]];
+const CAL_DIM = [[26.1, 0], [27.1, .5], [29.4, .5], [30.3, 0]];
+const AS_TR = track([
+  [0, { x: 190, y: -120, s: .36, rx: 6, ry: -20 }],
+  [1.4, { y: -180 }, E.o3],
+  [4.4, { x: 200, y: -186, s: .37, ry: -18, rx: 5 }, E.io2],
+  [5.6, { x: 1150, y: -140, s: .55, ry: -34, rx: 0 }, E.io3],
+  [11.9, {}],
+  [13.0, { x: 0, y: 0, s: 1, ry: -7 }, E.expo],
+  [17.45, {}],
+  [18.3, { x: 1150, y: -140, s: .55, ry: -34 }, E.io3],
+  [23.55, {}],
+  [24.35, { x: 0, y: 0, s: 1, ry: -7 }, E.expo],
+  [34.85, {}],
+  [35.55, { ry: -8 }, E.io3],
+  [50.2, {}],
+  [51.1, { x: -20, y: -210, s: .3243, ry: 0, f: 0 }, E.expo],
+  [59.2, {}],
+  [60.4, { x: 190, y: -180, s: .36, rx: 6, ry: -20, f: 1 }, E.expo]
+], WDEF);
+const AS_O = [[0, 0], [0.2, 0], [1.0, 1, E.o3], [52.0, 1], [52.4, 0, E.io2], [59.0, 0], [59.35, 1, E.o2]];
+const AS_BOX = track([
+  [0, { l: 1010, t: 300, w: 880, h: 700 }],
+  [34.9, {}],
+  [35.55, { l: 1310, t: 250, w: 580, h: 740 }, E.io3],
+  [59.5, {}],
+  [60.1, { l: 1010, t: 300, w: 880, h: 700 }, E.io3]
+], { l: 0, t: 0, w: 0, h: 0 });
+const CAM = track([
+  [0, { x: 960, y: 540, s: 1 }],
+  [4.4, {}],
+  [5.7, { y: 550 }, E.io3],
+  [6.3, {}],
+  [7.6, { x: 800, y: 530, s: 1.12 }, E.io3],
+  [11.9, {}],
+  [13.1, { x: 960, y: 550, s: 1 }, E.io3],
+  [17.5, {}],
+  [18.6, { x: 780, y: 555, s: 1.1 }, E.io3],
+  [23.6, {}],
+  [24.5, { x: 960, y: 550, s: 1 }, E.io3],
+  [26.1, {}],
+  [27.2, { x: 1330, y: 540, s: 1.06 }, E.io3],
+  [29.4, {}],
+  [30.4, { x: 960, y: 550, s: 1 }, E.io3],
+  [44.6, {}],
+  [45.7, { x: 975, y: 550, s: 1.02 }, E.io3],
+  [47.6, {}],
+  [48.6, { x: 960, y: 550, s: 1 }, E.io3],
+  [51.3, {}],
+  [58.6, { x: 960, y: 560, s: 1.03 }, E.io2],
+  [59.9, { x: 960, y: 540, s: 1 }, E.io3]
+], { x: 960, y: 540, s: 1 });
+const FOCUS = track([
+  [0, { x: 1450, y: 600 }], [5, {}], [6, { x: 700, y: 640 }], [12.5, { x: 1250, y: 620 }], [17.8, { x: 600, y: 600 }],
+  [24.2, { x: 1300, y: 620 }], [26.4, { x: 1500, y: 560 }], [30.5, { x: 950, y: 420 }], [35.2, { x: 1100, y: 600 }],
+  [44.5, { x: 900, y: 500 }], [50.5, { x: 960, y: 520 }], [53.2, { x: 420, y: 600 }], [54.6, { x: 960, y: 450 }], [55.8, { x: 1560, y: 760 }], [59.6, { x: 640, y: 480 }]
+], { x: 960, y: 540 });
+
+/* curseur : [début, arrivée, cible, arc] */
+const CUR = [
+  [5.3, 5.3, fixed(1500, 1010)],
+  [5.35, 6.0, evBot, 70],
+  [6.05, 6.05, evBot],
+  [8.95, 9.5, at('popSel', .3, .55), 40],
+  [10.0, 10.5, at('o1c', .4, .55), 30],
+  [11.0, 11.5, at('popSave', .5, .5), 30],
+  [11.75, 12.4, fixed(1300, 940), 20],
+  [17.75, 17.75, fixed(1150, 990)],
+  [17.8, 18.15, at('evQuinc', .5, .35), 40],
+  [19.3, 19.75, at('pop2Sel', .3, .55), 40],
+  [20.25, 20.6, at('o2pEsc', .4, .55), 20],
+  [21.2, 21.65, at('pop2Sub', .3, .55), 40],
+  [22.55, 22.9, at('o2d', .4, .55), 20],
+  [23.25, 23.6, at('pop2Save', .5, .5), 30],
+  [23.85, 24.4, fixed(950, 990), 20],
+  [26.8, 26.8, fixed(1720, 1050)],
+  [27.1, 28.0, at('cShowAg', .35, .5), 50],
+  [28.5, 28.95, at('o4mel', .45, .55), 20],
+  [29.5, 30.0, fixed(1760, 1000), 20],
+  [35.5, 35.5, fixed(1150, 1010)],
+  [35.6, 36.4, at('evVisite', .45, .42), 50],
+  [36.4, 36.4, at('evVisite', .45, .42)],
+  [38.9, 39.6, at('pDue', .32, .5), 40],
+  [40.05, 40.4, at('dVen', .5, .55), 20],
+  [41.4, 42.0, at('pDone', .3, .5), 40],
+  [42.7, 43.4, fixed(1520, 1000), 20],
+  [44.3, 44.3, fixed(1250, 1010)],
+  [44.5, 45.2, at('evMetre', .5, .42), 50],
+  [45.9, 46.4, at('bubSel', .3, .55), 30],
+  [46.85, 47.3, at('o3roy', .4, .55), 20],
+  [47.6, 48.3, fixed(1120, 960), 20]
+];
+const CLICKS = [6.05, 9.6, 10.65, 11.6, 18.2, 19.85, 20.75, 21.75, 23.05, 23.7, 28.1, 29.2, 36.5, 39.7, 40.5, 42.1, 45.3, 46.5, 47.4];
+const HOLDS = [[6.05, 6.62], [36.5, 37.8]];
+const CUR_O = [[5.25, 0], [5.6, 1], [11.9, 1], [12.4, 0], [17.7, 0], [17.9, 1], [24.0, 1], [24.4, 0], [26.75, 0], [27.1, 1], [29.5, 1], [29.95, 0], [35.45, 0], [35.75, 1], [42.8, 1], [43.3, 0], [44.25, 0], [44.55, 1], [47.7, 1], [48.2, 0]];
+
+function curPos(t) {
+  let i = -1;
+  for (let j = 0; j < CUR.length; j++) { if (CUR[j][0] <= t) i = j; else break; }
+  if (i < 0) return CUR[0][2]();
+  const s = CUR[i], to = s[2]();
+  if (t >= s[1] || i === 0 || s[1] === s[0]) return to;
+  const from = CUR[i - 1][2](), p = P(t, s[0], s[1], E.io3);
+  let x = L(from.x, to.x, p), y = L(from.y, to.y, p);
+  if (s[3]) { const dx = to.x - from.x, dy = to.y - from.y, ln = Math.hypot(dx, dy) || 1, a = Math.sin(Math.PI * p) * s[3]; x += -dy / ln * a; y += dx / ln * a; }
+  return { x, y };
+}
+
+/* ===================== rendu ===================== */
+function win(el, tr, o, t, ph) {
+  const f = tr.f, fy = Math.sin(t * .62 + ph) * 6 * f, fx = Math.cos(t * .41 + ph) * 3 * f;
+  tf(el, 'translate3d(' + r2(tr.x + fx) + 'px,' + r2(tr.y + fy) + 'px,0) perspective(2400px) rotateX(' + r2(tr.rx) + 'deg) rotateY(' + r2(tr.ry) + 'deg) scale(' + (Math.round(tr.s * 10000) / 10000) + ')');
+  op(el, o);
+}
+function ddOpen(el, o, p) {
+  op(el, o);
+  if (o > 0) { st(el, 'clipPath', 'inset(0 0 ' + r2((1 - p) * 100) + '% 0)'); tf(el, 'translateY(' + r2((1 - p) * -10) + 'px)'); }
+}
+function extH(el, p) { st(el, 'height', r2(110 * p) + 'px'); cls(el, 'open', p >= 1); }
+function popT(el, s, ph) { htm(el, s ? s.replace(/&/g, '&amp;').replace(/</g, '&lt;') : '<span class="ph">' + ph + '</span>'); }
+function lineReveal(spanEl, t, a, d, out0, out1) {
+  const p = P(t, a, a + d, E.o4), q = out0 != null ? P(t, out0, out1, E.io3) : 0;
+  tf(spanEl, 'translateY(' + r2((1 - p) * 112 - q * 40) + '%)');
+  op(spanEl, p * (1 - q));
+}
+function slideIn(el, t, a, b, out0, out1, dx) {
+  const p = P(t, a, b, E.o3), q = out0 != null ? P(t, out0, out1, E.io2) : 0;
+  op(el, p * (1 - q)); tf(el, 'translateX(' + r2((1 - p) * dx - q * dx) + 'px)');
+}
+
+function render(t) {
+  RC.clear(); SR = stage.getBoundingClientRect();
+
+  /* ===== écritures ===== */
+  tf(g('blob1'), 'translate(' + r2(420 + 140 * Math.sin(t * .11)) + 'px,' + r2(250 + 90 * Math.cos(t * .085)) + 'px)');
+  tf(g('blob2'), 'translate(' + r2(1560 + 110 * Math.cos(t * .095)) + 'px,' + r2(900 + 70 * Math.sin(t * .12)) + 'px)');
+
+  const c = CAM(t);
+  tf(world, 'translate(960px,540px) scale(' + (Math.round(c.s * 10000) / 10000) + ') translate(' + r2(-c.x) + 'px,' + r2(-c.y) + 'px)');
+
+  /* cartouche */
+  { const i = chIndex(t); tx(g('plateN'), 'Pl. ' + String(i + 1).padStart(2, '0') + ' / 08'); }
+
+  /* fenêtres */
+  win(g('cal'), CAL_TR(t), kf(t, CAL_O), t, 0);
+  op(g('calDim'), kf(t, CAL_DIM));
+  { const as = g('asana'), bx = AS_BOX(t);
+    st(as, 'left', r2(bx.l) + 'px'); st(as, 'top', r2(bx.t) + 'px'); st(as, 'width', r2(bx.w) + 'px'); st(as, 'height', r2(bx.h) + 'px');
+    win(as, AS_TR(t), kf(t, AS_O), t, 1.7); }
+  { const p = P(t, 15.3, 15.9, E.o4), q = P(t, 16.95, 17.35, E.io2);
+    tf(g('desc'), 'translate3d(' + r2(Math.cos(t * .5) * 3) + 'px,' + r2((1 - p) * 40 + Math.sin(t * .7 + 2) * 5) + 'px,0) perspective(2400px) rotateX(' + r2((1 - p) * 14) + 'deg) rotateY(-6deg)');
+    op(g('desc'), P(t, 15.3, 15.8, E.o2) * (1 - q));
+    tx(g('descG'), typed('GCAL-ID: 5q1c8o2j7vk3', t, 15.75, 16.4)); }
+
+  /* ---- scène 1 : titre ---- */
+  { const q = P(t, 4.4, 5.0, E.io3);
+    op(g('s1'), 1 - q); tf(g('s1'), 'translateY(' + r2(-q * 60) + 'px)');
+    if (t < 5.1) { lineReveal(g('s1a'), t, .15, 1.0); lineReveal(g('s1c'), t, .55, .9); lineReveal(g('s1d'), t, .7, .9); } }
+
+  /* ---- agenda ---- */
+  { const ev = g('evVisite');
+    const d = 2 * P(t, 36.6, 37.75, E.io3) + P(t, 41.3, 41.9, E.io3);
+    const lift = P(t, 36.45, 36.65, E.o2) * (1 - P(t, 37.75, 38.0, E.o2));
+    const grow = P(t, 6.05, 6.6, E.io2);
+    const h = 12 + 96 * grow;
+    st(ev, 'height', r2(h) + 'px');
+    st(ev, 'left', r2(93 + d * 288) + 'px');
+    tf(ev, 'scale(' + r2(1 + .035 * lift) + ') rotate(' + r2(-1.2 * lift) + 'deg)');
+    st(ev, 'zIndex', lift > 0 ? '3' : '');
+    st(ev, 'boxShadow', lift > 0 ? 'inset 4px 0 0 #8fb6f0, 0 ' + r2(10 + 24 * lift) + 'px ' + r2(22 + 30 * lift) + 'px -10px rgba(0,0,0,.8)' : '');
+    op(ev, t < 6.05 ? 0 : P(t, 6.05, 6.15, E.lin));
+    cls(ev, 'draft', t < 11.75);
+    const title = t < 7.2 ? '' : typed('Visite chantier — Cuisine Lavande', t, 7.2, 8.5);
+    htm(g('evVisiteT'), (t >= 42.95 ? '✓ ' : '') + (title || '<span class="ph">(Sans titre)</span>'));
+    tx(g('evVisiteS'), '14:00 – ' + hm(14 * 60 + Math.max(15, Math.round(grow * 6) * 15)));
+    op(ev.querySelector('.fl'), Math.max(flash(t, 11.75, 12.7), flash(t, 37.8, 38.6) * .7, flash(t, 41.3, 42.2) * .9, flash(t, 42.9, 43.7)));
+    op(g('evGhost'), P(t, 36.55, 36.75) * (1 - P(t, 37.75, 38.2)));
+    // « Commande quincaillerie »
+    const eq = g('evQuinc'), aq = P(t, 18.2, 18.45, E.o3);
+    op(eq, t < 18.2 ? 0 : 1); st(eq, 'clipPath', aq < 1 ? 'inset(0 0 ' + r2((1 - aq) * 100) + '% 0)' : 'none');
+    cls(eq, 'draft', t < 23.8);
+    const qt = t < 18.6 ? '' : typed('Commande quincaillerie', t, 18.6, 19.2);
+    htm(g('evQuincT'), qt || '<span class="ph">(Sans titre)</span>');
+    op(eq.querySelector('.fl'), flash(t, 23.8, 24.6));
+    // « Rendez-vous showroom » (toute la journée)
+    const es = g('evShow'), as = P(t, 30.45, 30.85, E.back);
+    st(es, 'left', r2(t >= 54.95 ? 669 : 381) + 'px'); st(es, 'width', '278px');
+    op(es, t < 30.45 ? 0 : cl(as * 1.4)); tf(es, 'scale(' + r2(.8 + .2 * as) + ')');
+    op(es.querySelector('.fl'), Math.max(flash(t, 30.45, 31.5), flash(t, 56.0, 57.2)));
+    op(g('adGlow'), P(t, 30.8, 31.4) * (1 - P(t, 33.8, 34.4)));
+    cls(g('evMetre'), 'picked', t >= 45.3 && t < 50.2);
+  }
+
+  /* ---- fenêtre de création (scène 2) ---- */
+  { const pop = g('pop'), oo = P(t, 6.7, 7.15, E.o4), oc = P(t, 11.66, 11.86, E.io2), o = oo * (1 - oc);
+    op(pop, o);
+    if (o > 0) {
+      st(pop, 'transformOrigin', oc > 0 ? '88% 92%' : '0 50%');
+      tf(pop, 'translateY(' + r2((1 - oo) * -16) + 'px) scale(' + r2((.94 + .06 * oo) * (1 - .04 * oc)) + ')');
+      popT(g('popT'), t < 7.2 ? '' : typed('Visite chantier — Cuisine Lavande', t, 7.2, 8.5), 'Ajouter un titre');
+      op(g('popCaret'), t < 9.6 && (t < 8.55 || Math.floor(t * 2.4) % 2 === 0) ? 1 : 0);
+      extH(g('popExt'), P(t, 8.55, 9.05, E.o4));
+      const glow = P(t, 8.65, 9.05) * (1 - P(t, 9.35, 10.2));
+      st(g('popSel'), 'boxShadow', glow > 0 ? '0 0 0 ' + r2(4 * glow) + 'px rgba(220,170,94,.25), 0 0 ' + r2(30 * glow) + 'px rgba(220,170,94,' + r2(.45 * glow) + ')' : '');
+      htm(g('popSelV'), t >= 10.7 ? 'Chantier cuisine › En cours' : '<span class="phv">Choisir un projet</span>');
+      op(g('popSelFl'), flash(t, 10.7, 11.5));
+      ddOpen(g('dd1'), P(t, 9.65, 9.95, E.o3) * (1 - P(t, 10.7, 10.84, E.io2)), P(t, 9.65, 10.05, E.o3));
+      cls(g('o1c'), 'hl', t >= 10.36);
+      tf(g('popSave'), 'scale(' + r2(1 - .07 * bump(t, 11.55, 11.75)) + ')');
+    } }
+
+  /* ---- fenêtre de création (scène 3) ---- */
+  { const pop = g('pop2'), oo = P(t, 18.35, 18.75, E.o4), oc = P(t, 23.75, 23.95, E.io2), o = oo * (1 - oc);
+    op(pop, o);
+    if (o > 0) {
+      st(pop, 'transformOrigin', oc > 0 ? '86% 93%' : '0 50%');
+      tf(pop, 'translateY(' + r2((1 - oo) * -16) + 'px) scale(' + r2((.94 + .06 * oo) * (1 - .04 * oc)) + ')');
+      popT(g('pop2T'), t < 18.6 ? '' : typed('Commande quincaillerie', t, 18.6, 19.2), 'Ajouter un titre');
+      op(g('pop2Caret'), t < 19.85 && (t < 19.25 || Math.floor(t * 2.4) % 2 === 0) ? 1 : 0);
+      extH(g('pop2ExtA'), 1);
+      htm(g('pop2SelV'), t >= 20.8 ? 'Escalier Cèdre' : '<span class="phv">Choisir un projet</span>');
+      op(g('pop2SelFl'), flash(t, 20.8, 21.6));
+      ddOpen(g('dd2p'), P(t, 19.9, 20.2, E.o3) * (1 - P(t, 20.8, 20.94, E.io2)), P(t, 19.9, 20.3, E.o3));
+      cls(g('o2pEsc'), 'hl', t >= 20.45);
+      extH(g('pop2Ext'), P(t, 20.95, 21.35, E.o4));
+      htm(g('pop2SubV'), t >= 23.1 ? 'Devis escalier sur mesure' : '<span class="phv">Aucune</span>');
+      op(g('pop2SubFl'), flash(t, 23.1, 23.8));
+      ddOpen(g('dd2'), P(t, 21.8, 22.1, E.o3) * (1 - P(t, 23.1, 23.24, E.io2)), P(t, 21.8, 22.2, E.o3));
+      tx(g('dd2Q'), typed('devis', t, 22.15, 22.6));
+      op(g('dd2Caret'), Math.floor(t * 2.4) % 2 === 0 || (t > 22.15 && t < 22.6) ? 1 : 0);
+      const fp = P(t, 22.4, 22.7, E.io3), fo = P(t, 22.35, 22.5, E.o2);
+      ['o2b', 'o2c'].forEach(id => { st(g(id), 'height', r2(50 * (1 - fp)) + 'px'); op(g(id), 1 - fo); });
+      cls(g('o2d'), 'hl', t >= 22.8);
+      tf(g('pop2Save'), 'scale(' + r2(1 - .07 * bump(t, 23.65, 23.85)) + ')');
+    } }
+
+  /* ---- petite fenêtre de détail (scène 6) ---- */
+  { const b = g('bub'), oo = P(t, 45.35, 45.75, E.o4), oc = P(t, 49.7, 50.05, E.io2), o = oo * (1 - oc);
+    op(b, o);
+    if (o > 0) {
+      tf(b, 'translate(' + r2((1 - oo) * -30) + 'px,0) scale(' + r2(.94 + .06 * oo) + ')');
+      htm(g('bubSelV'), t >= 47.45 ? 'Salle de bain Azur' : 'Chantier cuisine');
+      op(g('bubSelFl'), flash(t, 47.45, 48.3));
+      ddOpen(g('dd3'), P(t, 46.55, 46.85, E.o3) * (1 - P(t, 47.45, 47.59, E.io2)), P(t, 46.55, 46.9, E.o3));
+      cls(g('o3roy'), 'hl', t >= 47.12);
+    } }
+
+  /* ---- fenêtre Asana : pages ---- */
+  { op(g('apCuisine'), t < 18.4 ? 1 : P(t, 59.52, 59.75));
+    slideIn(g('apEsc'), t, 18.4, 18.41, 25.9, 26.12, 30);
+    slideIn(g('apShow'), t, 26.14, 26.5, 34.75, 35.0, 30);
+    slideIn(g('ppTask'), t, 35.5, 35.85, 43.95, 44.22, 30);
+    slideIn(g('ppProj'), t, 44.22, 44.6, 59.42, 59.52, 30);
+    tx(g('asInfo'), t < 35.5 || t >= 59.52 ? 'Liste' : t < 44.22 ? 'Tâche' : 'Mes projets');
+    st(g('rVisite'), 'height', r2(96 * P(t, 12.9, 13.35, E.o4)) + 'px');
+    op(g('rVisiteFl'), t < 13.3 ? 0 : (1 - P(t, 13.4, 16.2, E.io2)) * .55);
+    [['cvName', 13.4], ['cvDue', 13.9], ['cvAg', 14.4], ['cvDur', 14.9]].forEach(([id, ta]) => {
+      const p = P(t, ta, ta + .4, E.o3); op(g(id), p); tf(g(id), 'translateY(' + r2((1 - p) * 14) + 'px)');
+    });
+    st(g('rSub'), 'height', r2(72 * P(t, 24.4, 24.7, E.o4)) + 'px');
+    op(g('rSubFl'), t < 24.6 ? 0 : (1 - P(t, 24.7, 25.8, E.io2)) * .55);
+    [['csName', 24.6], ['csDue', 24.8]].forEach(([id, ta]) => { const p = P(t, ta, ta + .4, E.o3); op(g(id), p); tf(g(id), 'translateY(' + r2((1 - p) * 14) + 'px)'); });
+    op(g('cShowDash'), t >= 29.25 ? 0 : 1);
+    const cp = P(t, 29.25, 29.6, E.back); op(g('cShowChip'), t >= 29.25 ? cl(cp * 1.5) : 0); tf(g('cShowChip'), 'scale(' + r2(.85 + .15 * cp) + ')');
+    op(g('cShowFl'), flash(t, 29.25, 30.1));
+    ddOpen(g('dd4'), P(t, 28.15, 28.45, E.o3) * (1 - P(t, 29.25, 29.39, E.io2)), P(t, 28.15, 28.5, E.o3));
+    cls(g('o4mel'), 'hl', t >= 28.75);
+  }
+
+  /* ---- panneau de tâche ---- */
+  { const idx = P(t, 38.5, 38.8, E.io3) + P(t, 40.55, 40.85, E.io3);
+    tf(g('pDueIn'), 'translateY(' + r2(-36 * idx) + 'px)');
+    op(g('pDueFl'), Math.max(flash(t, 38.5, 39.3), flash(t, 40.55, 41.3)));
+    const dp = P(t, 39.75, 40.05, E.o3), dc = P(t, 40.55, 40.8, E.io2);
+    op(g('days'), dp * (1 - dc)); tf(g('days'), 'translateY(' + r2((1 - dp) * -10) + 'px) scale(' + r2(.96 + .04 * dp) + ')');
+    cls(g('dJeu'), 'now', t < 40.5); cls(g('dVen'), 'hl', t >= 40.25 && t < 40.5); cls(g('dVen'), 'on', t >= 40.5);
+    cls(g('pDone'), 'on', t >= 42.15); tx(g('pDoneT'), t >= 42.15 ? 'Terminée' : 'Marquer comme terminée');
+    tf(g('pDone'), 'scale(' + r2(1 - .06 * bump(t, 42.05, 42.25)) + ')');
+    const mp = P(t, 48.0, 48.8, E.io3), ml = bump(t, 47.85, 48.95);
+    const pm = g('prMetre');
+    st(pm, 'top', r2(144 + (488 - 144) * mp) + 'px');
+    tf(pm, 'translateX(' + r2(28 * Math.sin(Math.PI * mp)) + 'px) scale(' + r2(1 + .035 * ml) + ')');
+    cls(pm, 'mv', t >= 47.6 && t < 49.6);
+    st(pm, 'boxShadow', ml > 0 ? '0 ' + r2(20 * ml) + 'px ' + r2(40 * ml) + 'px -12px rgba(0,0,0,.8)' : '');
+    st(pm, 'zIndex', '2');
+    op(g('prMetreFl'), flash(t, 48.8, 49.8));
+    st(g('prFac'), 'top', r2(210 - 66 * P(t, 48.25, 48.75, E.io3)) + 'px');
+  }
+
+  /* ---- appareils, serveur (scène 7) ---- */
+  { const out = 1 - P(t, 58.9, 59.5, E.io2);
+    op(g('devMac'), P(t, 50.45, 51.0) * out);
+    op(g('devPc'), P(t, 50.7, 51.3) * out);
+    op(g('macOff'), P(t, 52.15, 52.55));
+    op(g('pcOff'), P(t, 52.4, 52.8) * (1 - P(t, 55.5, 55.8)));
+    const sv = P(t, 51.0, 51.7, E.o3); op(g('server'), sv * out); tf(g('server'), 'translateY(' + r2((1 - sv) * 50) + 'px)');
+    const ph = P(t, 52.3, 53.0, E.o3); op(g('devPhone'), ph * out); op(g('phL'), ph * out); tf(g('devPhone'), 'translateY(' + r2((1 - ph) * 60) + 'px)');
+    op(g('srvL'), P(t, 51.4, 51.9) * out); op(g('srvN'), P(t, 51.7, 52.2) * out);
+    op(g('touch'), P(t, 53.4, 53.5, E.lin) * (1 - P(t, 53.7, 54.1)));
+    tf(g('touch'), 'scale(' + r2(.6 + .8 * P(t, 53.4, 54.05, E.o3)) + ')');
+    tf(g('phRoll'), 'translateY(' + r2(-34 * P(t, 53.65, 53.95, E.io3)) + 'px)');
+    op(g('phFl'), flash(t, 53.65, 54.5));
+    op(g('ledA'), .45 + .55 * Math.max(bump(t, 54.35, 54.95), flash(t, 54.45, 55.3)));
+    op(g('ledG'), .45 + .55 * Math.max(bump(t, 54.8, 55.4), flash(t, 54.9, 55.8)));
+  }
+
+  /* ---- scène 8 ---- */
+  { const sh = P(t, 62.5, 63.4, E.io3);
+    op(g('gLab'), P(t, 59.85, 60.3) * (1 - P(t, 62.3, 62.7)));
+    lineReveal(g('g1t'), t, 59.95, .8); lineReveal(g('g1s'), t, 60.15, .8, 62.3, 62.7);
+    lineReveal(g('g2t'), t, 60.55, .8); lineReveal(g('g2u'), t, 60.7, .8);
+    tf(g('g1'), 'translateY(' + r2(sh * 300) + 'px) scale(' + r2(1 - .42 * sh) + ')');
+    tf(g('g2'), 'translateY(' + r2(sh * 168) + 'px) scale(' + r2(1 - .42 * sh) + ')');
+    op(g('n1'), P(t, 60.1, 60.35)); op(g('n2'), P(t, 60.7, 60.95));
+    tf(g('n1'), 'translate(' + r2(sh * 10) + 'px,' + r2(sh * 280) + 'px) scale(' + r2(1 - .3 * sh) + ')');
+    tf(g('n2'), 'translate(' + r2(sh * 10) + 'px,' + r2(sh * 149) + 'px) scale(' + r2(1 - .3 * sh) + ')');
+    lineReveal(g('finT'), t, 62.95, .95); lineReveal(g('finS'), t, 63.4, .85);
+    op(g('scrim'), P(t, 4.6, 5.4) * (1 - P(t, 58.9, 59.5)));
+  }
+
+  /* ---- légendes ---- */
+  for (const cp of CAPS) {
+    const vis = t >= cp.tin - .01 && t <= cp.tout + .05;
+    op(cp.el, vis ? 1 : 0);
+    if (!vis) continue;
+    const q = P(t, cp.tout - .45, cp.tout, E.io2);
+    op(cp.label, P(t, cp.tin, cp.tin + .6, E.o2) * (1 - q)); tf(cp.label, 'translateY(' + r2((1 - P(t, cp.tin, cp.tin + .6, E.o3)) * 14 - q * 20) + 'px)');
+    const words = (el, a, b) => {
+      const qq = P(t, b - .4, b, E.io2);
+      op(el, (t >= a - .01 && t <= b + .02) ? 1 - qq : 0); tf(el, 'translateY(' + r2(-qq * 24) + 'px)');
+      el._w.forEach((w, i) => { const p = P(t, a + i * .04, a + i * .04 + .7, E.o4); tf(w, 'translateY(' + r2((1 - p) * 115) + '%)'); });
+    };
+    words(cp.head, cp.tin + .08, cp.tout);
+    cp.subs.forEach(s => words(s.el, s.tin, s.tout));
+  }
+
+  /* ===== lectures de géométrie (toutes avant les écritures qui suivent) ===== */
+  const co = kf(t, CUR_O);
+  let cpos = null, rq = null, rp = -1, press = 0;
+  if (co > 0) {
+    cpos = curPos(t);
+    for (const ck of CLICKS) press = Math.max(press, bump(t, ck - .06, ck + .14));
+    for (const h of HOLDS) if (t >= h[0] && t <= h[1]) press = Math.max(press, .7);
+    let rk = 0; for (const ck of CLICKS) if (t >= ck && t - ck < .55) { rp = (t - ck) / .55; rk = ck; }
+    if (rp >= 0) rq = curPos(rk);
+  }
+  const BM = [null, null, null, null];
+  let tagOn = 0;
+  if (t < 5) {
+    const parts = [];
+    [[1.3, 1], [1.95, -1], [2.6, 1], [3.25, -1], [3.9, 1]].forEach(([a, dir]) => { const u = P(t, a, a + 1.05, E.io2); if (u > 0 && u < 1) parts.push(dir > 0 ? u : 1 - u); });
+    BM[0] = { a: at('cal', .98, .32)(), b: at('asana', .02, .72)(), draw: P(t, .8, 1.6, E.o3), alpha: 1 - P(t, 4.4, 4.9), parts };
+  } else if (t < 17.4) {
+    BM[0] = { a: at('evVisite', 1, .5)(), b: at('rVisite', 0, .5)(), draw: P(t, 12.7, 13.5, E.o3), alpha: 1 - P(t, 16.9, 17.35),
+      parts: [13.4, 13.9, 14.4, 14.9].map(a => P(t, a - .55, a, E.io2)) };
+    tagOn = P(t, 13.6, 14.0, E.o3) * (1 - P(t, 16.85, 17.25));
+  } else if (t < 26.0) {
+    BM[0] = { a: at('evQuinc', .5, 1)(), b: at('rSub', 0, .5)(), va: 130, draw: P(t, 24.2, 24.8, E.o3), alpha: 1 - P(t, 25.4, 25.85), parts: [P(t, 24.35, 24.85, E.io2)] };
+  } else if (t < 34.8) {
+    BM[0] = { a: at('rShow', 0, .5)(), b: at('evShow', 1, .5)(), ca: WARM, cb: COOL, ctl: [-140, 0, 140, 0], draw: P(t, 29.8, 30.5, E.o3), alpha: 1 - P(t, 34.2, 34.65), parts: [P(t, 29.95, 30.5, E.io2)] };
+  } else if (t < 44) {
+    BM[0] = { a: at('evVisite', 1, .5)(), b: atXY('asana', 0, 'pDue', .5)(), draw: P(t, 37.9, 38.5, E.o3), alpha: 1 - P(t, 39.3, 39.7), parts: [P(t, 38.05, 38.55, E.io2)], arc: 30 };
+    BM[1] = { a: atXY('asana', 0, 'pDue', .5)(), b: at('evVisite', 1, .5)(), ca: WARM, cb: COOL, draw: P(t, 40.75, 41.3, E.o3), alpha: 1 - P(t, 42.0, 42.4), parts: [P(t, 40.85, 41.35, E.io2)] };
+    BM[2] = { a: atXY('asana', 0, 'pDone', .5)(), b: at('evVisite', 1, .3)(), ca: WARM, cb: COOL, draw: P(t, 42.35, 42.9, E.o3), alpha: 1 - P(t, 43.5, 43.95), parts: [P(t, 42.45, 42.95, E.io2)] };
+  } else if (t < 50.2) {
+    BM[0] = { a: at('bubSel', 1, .5)(), b: at('prMetre', 0, .5)(), ca: COOL, cb: WARM, draw: P(t, 47.5, 48.0, E.o3), alpha: 1 - P(t, 49.4, 49.9), parts: [P(t, 47.6, 48.05, E.io2)] };
+  } else if (t < 59.6) {
+    const out = 1 - P(t, 58.9, 59.4);
+    const amb = (t0, n, per) => { const a = []; if (t > t0) for (let k = 0; k < n; k++) a.push(((t - t0) / per + k / n) % 1); return a; };
+    BM[0] = { a: at('devPhone', 1, .36)(), b: at('slabA', 0, .5)(), ca: WARM, cb: WARM, draw: P(t, 52.7, 53.3, E.o3), alpha: (.55 + .45 * bump(t, 53.8, 55.0)) * out, parts: [P(t, 53.95, 54.5, E.io2)].concat(amb(56.6, 2, 2.6)), rings: false };
+    BM[1] = { a: at('slabA', 1, .5)(), b: at('slabG', 1, .5)(), ca: WARM, cb: COOL, ctl: [110, 0, 110, 0], draw: P(t, 54.45, 54.9, E.o3), alpha: (.55 + .45 * bump(t, 54.4, 55.6)) * out, parts: [P(t, 54.5, 54.95, E.io2)].concat(amb(57.0, 1, 2.6)), rings: false };
+  } else {
+    const parts = [];
+    for (let k = 0; k < 8; k++) { const a = 60.6 + k * .55, dir = k % 2 ? -1 : 1, u = P(t, a, a + 1.05, E.io2); if (u > 0 && u < 1) parts.push(dir > 0 ? u : 1 - u); }
+    BM[0] = { a: at('cal', .98, .32)(), b: at('asana', .02, .72)(), draw: P(t, 60.1, 61.0, E.o3), alpha: 1, parts: parts.slice(0, 4) };
+    BM[1] = { a: { x: 112, y: 312 }, b: { x: 112, y: 640 }, straight: true, ca: WARM, cb: COOL, draw: P(t, 59.95, 61.2, E.io3), alpha: 1 - P(t, 62.3, 62.6), parts: [], rings: false };
+  }
+  let callAt = null;
+  if (t >= 55.9 && t < 59.6) { const r = R('pcBez'); callAt = { x: r.x, y: r.y + r.h }; }
+
+  /* ===== écritures dépendant de la géométrie ===== */
+  const cur = g('cur'), rip = g('rip');
+  if (cpos) {
+    tf(cur, 'translate(' + r2(cpos.x) + 'px,' + r2(cpos.y) + 'px) scale(' + r2(1 - .14 * press) + ')');
+    if (rq) { tf(rip, 'translate(' + r2(rq.x) + 'px,' + r2(rq.y) + 'px) scale(' + r2(.15 + .85 * E.o3(rp)) + ')'); op(rip, (1 - rp) * .85 * co); } else op(rip, 0);
+  } else op(rip, 0);
+  op(cur, co);
+  const BB = BM.map((b, i) => setBeam(i, b));
+  { const tag = g('gtag');
+    if (tagOn > 0 && BB[0]) { const p = BB[0].core.getPointAtLength(BB[0]._len * .5); tf(tag, 'translate(' + r2(p.x) + 'px,' + r2(p.y) + 'px) translate(-50%,-50%) scale(' + r2(.85 + .15 * tagOn) + ')'); op(tag, tagOn); }
+    else op(tag, 0); }
+  { const ca = g('pcCall'), p = P(t, 56.2, 56.7, E.o3) * (1 - P(t, 58.9, 59.4));
+    if (callAt && p > 0) { tf(ca, 'translate(' + r2(callAt.x - 24) + 'px,' + r2(callAt.y - 30 + (1 - p) * 14) + 'px) translate(-100%,-100%)'); op(ca, p); } else op(ca, 0); }
+
+  const fo = FOCUS(t), sx = cpos ? L(fo.x, cpos.x, co * .85) : fo.x, sy = cpos ? L(fo.y, cpos.y, co * .85) : fo.y;
+  tf(g('spot'), 'translate(' + r2(sx) + 'px,' + r2(sy) + 'px)');
+  op(g('spot'), P(t, 0, 1.0, E.o2));
+}
+
+/* ===================== mise à l’échelle ===================== */
+const Q = new URLSearchParams(location.search);
+const CLEAN = Q.has('clean');
+const RM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+if (CLEAN) page.classList.add('clean');
+function layout() {
+  const fw = frame.clientWidth, fh = frame.clientHeight;
+  let k, ox = 0, oy = 0;
+  if (CLEAN) { k = Math.min(fw / 1920, fh / 1080); ox = (fw - 1920 * k) / 2; oy = (fh - 1080 * k) / 2; }
+  else k = fw / 1920;
+  K = k || 1;
+  stage.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + K + ')';
+}
+
+/* ===================== lecture et contrôles ===================== */
+let T = 0, playing = false, last = 0, raf = 0, ended = false, lastCh = -1;
+const bar = $('bar'), fill = $('fill'), thumb = $('thumb'), timeEl = $('time'), chapEl = $('chap'), live = $('live');
+const bPlay = $('bPlay'), bPlayL = $('bPlayL'), replay = $('replay');
+const fmt = s => { s = Math.max(0, Math.floor(s + 1e-6)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function chIndex(t) { let i = 0; for (let j = 0; j < CH.length; j++) if (CH[j].t <= t + 1e-6) i = j; return i; }
+const ticks = $('ticks');
+CH.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'tick'; b.tabIndex = -1; b.style.left = (c.t / DUR * 100) + '%';
+  b.setAttribute('aria-label', 'Aller au chapitre ' + (i + 1) + ' : ' + c.label); b.title = c.label;
+  b.addEventListener('pointerdown', e => { e.stopPropagation(); });
+  b.addEventListener('click', e => { e.stopPropagation(); if (RM) { pause(); seek(c.still); } else seek(c.t); });
+  ticks.appendChild(b);
+});
+function ui() {
+  const pct = T / DUR * 100;
+  fill.style.width = pct + '%'; thumb.style.left = pct + '%';
+  const i = chIndex(T);
+  timeEl.textContent = fmt(T) + ' / ' + fmt(DUR);
+  bar.setAttribute('aria-valuenow', String(Math.round(T * 10) / 10));
+  bar.setAttribute('aria-valuetext', fmt(T) + ', chapitre ' + (i + 1) + ' : ' + CH[i].label);
+  if (i !== lastCh) {
+    chapEl.innerHTML = '<b>' + String(i + 1).padStart(2, '0') + '</b>' + CH[i].label;
+    if (lastCh !== -1 && !CLEAN) live.textContent = 'Chapitre ' + (i + 1) + ' : ' + CH[i].label;
+    lastCh = i;
+  }
+  const mode = ended ? 'replay' : playing ? 'pause' : 'play';
+  if (bPlay._m !== mode) {
+    bPlay._m = mode;
+    $('icPlay').style.display = mode === 'play' ? '' : 'none';
+    $('icPause').style.display = mode === 'pause' ? '' : 'none';
+    $('icReplay').style.display = mode === 'replay' ? '' : 'none';
+    const lbl = mode === 'play' ? 'Lecture' : mode === 'pause' ? 'Pause' : 'Rejouer';
+    bPlay.setAttribute('aria-label', lbl); bPlayL.textContent = lbl;
+  }
+  replay.hidden = !(ended && !CLEAN);
+}
+function seek(t) { T = cl(+t || 0, 0, DUR); ended = T >= DUR - 1e-6; render(T); ui(); }
+function tick(now) {
+  if (!playing) return;
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  T += dt;
+  if (T >= DUR) { T = DUR; playing = false; ended = true; render(T); ui(); return; }
+  render(T); ui();
+  raf = requestAnimationFrame(tick);
+}
+function play() { if (T >= DUR - 1e-6) T = 0; ended = false; playing = true; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); ui(); }
+function pause() { playing = false; cancelAnimationFrame(raf); ui(); }
+function toggle() {
+  if (playing) { pause(); return; }
+  if (RM) { nextCh(); return; }
+  play();
+}
+function nextCh() {
+  const i = chIndex(T);
+  if (RM) { pause(); const j = T < CH[i].still - .05 ? i : Math.min(i + 1, CH.length - 1); seek(CH[j].still); return; }
+  if (i < CH.length - 1) seek(CH[i + 1].t); else seek(DUR);
+}
+function prevCh() {
+  const i = chIndex(T);
+  if (RM) { pause(); seek(CH[Math.max(i - 1, 0)].still); return; }
+  if (T - CH[i].t > 1.2 || i === 0) seek(CH[i].t); else seek(CH[i - 1].t);
+}
+bPlay.addEventListener('click', () => { if (ended) { seek(0); if (RM) seek(CH[0].still); else play(); } else toggle(); });
+replay.addEventListener('click', () => { seek(0); if (RM) seek(CH[0].still); else play(); bPlay.focus(); });
+$('bRestart').addEventListener('click', () => { seek(0); if (RM) seek(CH[0].still); else play(); });
+$('bPrev').addEventListener('click', prevCh);
+$('bNext').addEventListener('click', nextCh);
+let drag = false, wasPlaying = false;
+const seekFromX = x => { const r = bar.getBoundingClientRect(); seek((x - r.left) / r.width * DUR); };
+bar.addEventListener('pointerdown', e => { drag = true; wasPlaying = playing; pause(); try { bar.setPointerCapture(e.pointerId); } catch (_) {} seekFromX(e.clientX); });
+bar.addEventListener('pointermove', e => { if (drag) seekFromX(e.clientX); });
+const endDrag = () => { if (!drag) return; drag = false; if (wasPlaying && T < DUR) play(); };
+bar.addEventListener('pointerup', endDrag); bar.addEventListener('pointercancel', endDrag);
+bar.addEventListener('keydown', e => {
+  if (e.key === 'Home') { e.preventDefault(); seek(0); }
+  else if (e.key === 'End') { e.preventDefault(); seek(DUR); }
+  else if (e.key === 'PageUp') { e.preventDefault(); seek(T + 5); }
+  else if (e.key === 'PageDown') { e.preventDefault(); seek(T - 5); }
+});
+document.addEventListener('keydown', e => {
+  if (CLEAN || e.altKey || e.ctrlKey || e.metaKey) return;
+  const tg = e.target;
+  if (tg && tg.closest && tg.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) { if (ended) { seek(0); if (!RM) play(); else seek(CH[0].still); } else toggle(); } }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); nextCh(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); prevCh(); }
+});
+document.addEventListener('keyup', e => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); });
+if (RM) { $('hint').innerHTML = 'Mouvement réduit&nbsp;: images fixes, ← →&nbsp;pour changer de chapitre'; }
+
+window.motion = {
+  duration: DUR,
+  seek: t => { pause(); seek(t); },
+  play: () => play(),
+  pause: () => pause(),
+  chapters: CH.map(c => ({ t: c.t, label: c.label }))
+};
+
+/* ===================== démarrage ===================== */
+layout();
+if (window.ResizeObserver) new ResizeObserver(() => { layout(); render(T); }).observe(frame);
+else window.addEventListener('resize', () => { layout(); render(T); });
+const tq = Q.get('t');
+if (tq !== null && tq !== '' && isFinite(parseFloat(tq))) { seek(parseFloat(tq)); }
+else if (RM) { seek(CH[0].still); }
+else { seek(0); play(); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layout(); render(T); });
+})();
+</script>
