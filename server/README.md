@@ -213,7 +213,7 @@ Les listes de la popup (projets, agendas proposés, encadré « Créer le champ 
 
 Quand vous installez une nouvelle version de l'extension, mettez aussi le serveur à jour : il reprend le moteur de l'extension au moment du déploiement.
 
-1. Remplacez les fichiers de l'extension comme d'habitude (voir le [README principal](../README.md#mettre-à-jour-lextension)).
+1. Remplacez les fichiers de l'extension comme d'habitude (voir le [mode d’emploi de l’extension](../docs/GUIDE.md#mettre-à-jour-lextension)).
 2. [Ouvrez un terminal dans le dossier `server`](#ouvrir-un-terminal-dans-le-dossier-server), puis :
    ```
    npm install
