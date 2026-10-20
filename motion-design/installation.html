@@ -1,0 +1,1118 @@
+<title>Installer l’extension</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,200..600&family=Hanken+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --page-bg:#ebe7e1; --page-fg:#1d1a16; --muted:#5d554b; --panel:#ffffff; --line:#d2cbc1;
+  --accent:#2d5fb8; --accent-2:#9a6418; --focus:#1f4fa8; --thumb-ring:#ebe7e1;
+  --ui:"Hanken Grotesk","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --disp:"Archivo","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --page-bg:#0f0e0c; --page-fg:#ece6dd; --muted:#a39a8d; --panel:#1c1a17; --line:#35302a;
+    --accent:#8fb6f0; --accent-2:#dcaa5e; --focus:#a9c7f5; --thumb-ring:#0f0e0c; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --page-bg:#0f0e0c; --page-fg:#ece6dd; --muted:#a39a8d; --panel:#1c1a17; --line:#35302a;
+  --accent:#8fb6f0; --accent-2:#dcaa5e; --focus:#a9c7f5; --thumb-ring:#0f0e0c; color-scheme:dark;
+}
+html,body{overflow-x:hidden}
+body{margin:0;background:var(--page-bg);color:var(--page-fg);font-family:var(--ui)}
+.page{box-sizing:border-box;width:100%;padding-top:20px;padding-bottom:28px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+.player{width:100%;max-width:max(300px, calc((100vh - 170px) * 16 / 9));margin:0 auto}
+@supports (height:100svh){.player{max-width:max(300px, calc((100svh - 170px) * 16 / 9))}}
+.frame{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:6px;background:#100f0d;box-shadow:0 24px 60px -24px rgba(0,0,0,.5)}
+.viz{position:absolute;inset:0;overflow:hidden}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0}
+
+/* ---------- contrôles ---------- */
+.controls{display:grid;grid-template-columns:auto auto auto auto minmax(0,1fr) auto;align-items:center;gap:10px;margin-top:12px}
+.btn{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--page-fg);height:40px;min-width:40px;padding:0 12px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:600 15px/1 var(--ui);cursor:pointer;transition:border-color .15s,background-color .15s}
+.btn:hover{border-color:var(--accent)}
+.btn svg{width:18px;height:18px;flex:none}
+.btn:focus-visible,.bar:focus-visible,.replay:focus-visible,.tick:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+#bPlay{min-width:118px}
+.bar{position:relative;height:40px;cursor:pointer;touch-action:none;border-radius:4px}
+.bar-track{position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;border-radius:1px;background:var(--line);overflow:hidden}
+.bar-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+.bar-thumb{position:absolute;left:0;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--page-fg);box-shadow:0 0 0 3px var(--thumb-ring);pointer-events:none}
+.tick{position:absolute;top:50%;width:18px;height:26px;margin:-13px 0 0 -9px;padding:0;border:0;background:none;cursor:pointer}
+.tick::before{content:"";position:absolute;left:8px;top:5px;width:2px;height:16px;background:var(--muted);opacity:.75}
+.tick:hover::before{opacity:1;background:var(--page-fg)}
+.time{font:500 14px/1 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.meta{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:6px 16px;flex-wrap:wrap;font-size:14px;color:var(--muted);min-height:20px}
+.chap{color:var(--page-fg);font-weight:600}
+.chap b{font:500 13px var(--mono);color:var(--muted);margin-right:8px}
+@media (max-width:620px){
+  .controls{grid-template-columns:auto auto auto auto minmax(0,1fr)}
+  .bar{grid-column:1/-1;grid-row:2}
+  .time{grid-column:5;justify-self:end}
+  #bPlay{min-width:40px}
+  #bPlay .lbl{display:none}
+  .hint{display:none}
+  .replay{display:none!important}
+}
+.replay{position:absolute;right:2.2%;bottom:4%;z-index:5;display:inline-flex;align-items:center;gap:10px;padding:11px 18px;border-radius:5px;border:1px solid rgba(255,240,220,.3);background:rgba(20,18,15,.82);color:#f3ede4;font:600 16px/1 var(--ui);cursor:pointer;transition:background-color .15s}
+.replay:hover{background:rgba(44,39,33,.92)}
+.replay svg{width:18px;height:18px}
+.page.clean{padding:0}
+.page.clean .player{max-width:none}
+.page.clean .frame{position:fixed;inset:0;width:auto;aspect-ratio:auto;border-radius:0;box-shadow:none;background:#000}
+.page.clean .controls,.page.clean .replay{display:none!important}
+
+/* ---------- scène : béton, noyer, laiton (couleurs explicites) ---------- */
+.stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#161411;color:#f1ebe3;font-family:var(--ui);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;line-height:1.2;user-select:none}
+.stage *{box-sizing:border-box}
+.bgl{position:absolute;inset:0;background:
+  radial-gradient(1200px 820px at 18% 10%,rgba(74,63,50,.55) 0%,rgba(74,63,50,0) 65%),
+  radial-gradient(1100px 800px at 90% 100%,rgba(52,58,66,.5) 0%,rgba(52,58,66,0) 62%),
+  linear-gradient(180deg,#1b1915 0%,#121110 100%)}
+.grid-bg{position:absolute;inset:0;background-image:
+  linear-gradient(90deg,rgba(255,236,214,.05) 0 1px,transparent 1px),
+  linear-gradient(180deg,rgba(255,236,214,.05) 0 1px,transparent 1px),
+  linear-gradient(90deg,rgba(255,236,214,.022) 0 1px,transparent 1px),
+  linear-gradient(180deg,rgba(255,236,214,.022) 0 1px,transparent 1px);
+  background-size:240px 240px,240px 240px,48px 48px,48px 48px;background-position:0 0,0 0,0 0,0 0}
+.sheet{position:absolute;left:36px;top:36px;right:36px;bottom:36px;border:1px solid rgba(255,236,214,.07);pointer-events:none}
+.sheet i{position:absolute;width:22px;height:22px;border-color:rgba(220,170,94,.55);border-style:solid;border-width:0}
+.sheet i:nth-child(1){left:-1px;top:-1px;border-left-width:2px;border-top-width:2px}
+.sheet i:nth-child(2){right:-1px;top:-1px;border-right-width:2px;border-top-width:2px}
+.sheet i:nth-child(3){left:-1px;bottom:-1px;border-left-width:2px;border-bottom-width:2px}
+.sheet i:nth-child(4){right:-1px;bottom:-1px;border-right-width:2px;border-bottom-width:2px}
+.blob{position:absolute;left:0;top:0;width:1500px;height:1500px;margin:-750px 0 0 -750px;border-radius:50%;pointer-events:none}
+.b1{background:radial-gradient(closest-side,rgba(143,182,240,.10),rgba(143,182,240,0))}
+.b2{background:radial-gradient(closest-side,rgba(220,170,94,.08),rgba(220,170,94,0))}
+.spot{position:absolute;left:0;top:0;width:1300px;height:1300px;margin:-650px 0 0 -650px;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,rgba(255,228,196,.10),rgba(255,228,196,.035) 45%,rgba(255,228,196,0) 100%)}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 80% 76% at 50% 52%,rgba(0,0,0,0) 58%,rgba(5,4,3,.55) 100%)}
+.scrim{position:absolute;left:0;top:0;width:1920px;height:300px;pointer-events:none;background:linear-gradient(180deg,rgba(20,18,15,.97) 0%,rgba(20,18,15,.86) 48%,rgba(20,18,15,0) 100%)}
+.world{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
+
+.win{position:absolute;border-radius:6px;overflow:hidden;color:#f1ebe3;transform-origin:50% 50%;
+  background:linear-gradient(170deg,#28241f 0%,#201d19 40%,#1d1a16 100%);
+  border:1px solid rgba(255,236,214,.13);
+  box-shadow:0 60px 110px -40px rgba(0,0,0,.85),0 0 0 1px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,240,222,.08)}
+.tb{height:56px;display:flex;align-items:center;gap:10px;padding:0 22px;border-bottom:1px solid rgba(255,236,214,.08);background:rgba(255,236,214,.025)}
+.dot{width:12px;height:12px;border-radius:50%;background:rgba(255,236,214,.16)}
+.tb-app{margin-left:14px;font:500 24px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#b6ab9d}
+.tb-sp{flex:1}
+.tb-info{font:400 24px/1 var(--ui);color:#b3a99c}
+.dimmer{position:absolute;inset:0;background:#0d0c0a;pointer-events:none;opacity:0}
+.fl{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(120% 140% at 0% 50%,rgba(255,255,255,.55),rgba(255,255,255,.08) 70%);border-radius:inherit}
+.fl.fw{background:radial-gradient(120% 160% at 0% 50%,rgba(220,170,94,.45),rgba(220,170,94,.05) 75%)}
+
+.pop{position:absolute;border-radius:8px;background:linear-gradient(176deg,#36312a,#2a2621);border:1px solid rgba(255,236,214,.15);box-shadow:0 44px 90px -24px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,240,222,.08)}
+.pop-top{height:44px;display:flex;align-items:center;justify-content:flex-end;gap:18px;padding:0 20px;color:#a99f92}
+.pop-top .grip{margin-right:auto;width:46px;height:5px;border-radius:2px;background:rgba(255,236,214,.16)}
+.pop-top .x{font-size:30px;line-height:1}
+.pop-top .ic{width:22px;height:22px;border-radius:3px;border:2px solid rgba(255,236,214,.24)}
+.pop-title{margin:0 28px;height:62px;display:flex;align-items:center;border-bottom:2px solid #8fb6f0;font-size:30px;font-weight:500;color:#f6f1ea;white-space:nowrap;overflow:hidden}
+.pop-title .ph{color:#988e81;font-weight:400}
+.caret{display:inline-block;width:2px;height:34px;background:#8fb6f0;margin-left:3px;flex:none}
+.pop-tabs{margin:14px 28px 2px;display:flex;gap:10px}
+.pop-tabs span{font-size:25px;padding:6px 14px;border-radius:4px;color:#b8ad9f}
+.pop-tabs .on{background:rgba(143,182,240,.18);color:#e0ebfb;font-weight:500}
+.ext{position:relative;margin:0 28px;overflow:hidden;height:110px}
+.ext.open{overflow:visible}
+.ext-in{padding-top:14px;height:110px}
+.ext-l{display:flex;align-items:center;gap:10px;height:34px;font-size:26px;font-weight:500;color:#e9bd78}
+.ext-l i{width:10px;height:10px;border-radius:1px;background:#dcaa5e;box-shadow:0 0 12px rgba(220,170,94,.8)}
+.ext-l em{margin-left:auto;font:400 24px var(--mono);font-style:normal;color:#a99f92}
+.selw{position:relative;z-index:5;margin-top:6px}
+.sel{position:relative;height:54px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px 0 16px;border-radius:5px;border:1px solid rgba(220,170,94,.5);background:rgba(220,170,94,.08);font-size:26px;color:#f8f1e6;white-space:nowrap}
+.sel .phv{color:#a99f92}
+.sel svg{width:22px;height:22px;flex:none;opacity:.8}
+.prow{display:flex;align-items:center;gap:16px;margin:0 28px;height:54px;font-size:26px;color:#dcd3c7;white-space:nowrap}
+.prow svg{width:26px;height:26px;flex:none;opacity:.72}
+.cdot{width:16px;height:16px;border-radius:3px;background:#8fb6f0;margin:0 5px;flex:none}
+.pfoot{display:flex;align-items:center;justify-content:flex-end;gap:20px;padding:14px 28px 22px}
+.pmore{font-size:24px;color:#b3a99c}
+.save{font-size:26px;font-weight:600;color:#14120f;background:#8fb6f0;padding:10px 24px;border-radius:5px}
+.dd{position:absolute;left:0;right:0;top:calc(100% + 6px);padding:6px;border-radius:6px;background:#26221d;border:1px solid rgba(255,236,214,.16);box-shadow:0 34px 70px -12px rgba(0,0,0,.8);opacity:0}
+.opt{position:relative;height:50px;display:flex;align-items:center;padding:0 14px;border-radius:4px;font-size:26px;color:#e2d9cd;white-space:nowrap;overflow:hidden}
+.opt.ind{padding-left:30px;color:#d0c6b9}
+.opt .sp{color:#9b9184;margin:0 8px}
+.opt.hl{background:rgba(220,170,94,.2);color:#fff}
+.opt.cur::after{content:"✓";margin-left:auto;padding-left:16px;color:#dcaa5e;font-size:24px}
+.opt .sq{width:13px;height:13px;border-radius:2px;margin-right:12px;flex:none}
+.dd-q{height:50px;display:flex;align-items:center;gap:10px;padding:0 14px;margin-bottom:6px;border-radius:4px;background:rgba(255,236,214,.07);font-size:26px;color:#f4eee6}
+.dd-q svg{width:22px;height:22px;opacity:.7;flex:none}
+.dd-q .caret{height:28px}
+
+/* ---------- explorateur de fichiers ---------- */
+.exp{left:130px;top:270px;width:1060px;height:720px}
+.pathb{position:absolute;left:0;right:0;top:56px;height:64px;display:flex;align-items:center;gap:18px;padding:0 20px;border-bottom:1px solid rgba(255,236,214,.08)}
+.pathb .nav{font:400 30px/1 var(--ui);color:#8f8578;letter-spacing:.2em}
+.crumb{flex:1;height:44px;display:flex;align-items:center;padding:0 16px;border-radius:4px;background:rgba(0,0,0,.22);border:1px solid rgba(255,236,214,.1);font:400 24px/1 var(--ui);color:#e2d9cd;white-space:nowrap;overflow:hidden}
+.crumb .sep{color:#8f8578;margin:0 10px}
+.side{position:absolute;left:0;top:120px;width:290px;bottom:0;padding:18px 12px;border-right:1px solid rgba(255,236,214,.08)}
+.side .sh{font:500 22px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#8f8578;padding:8px 12px 14px}
+.si{height:52px;display:flex;align-items:center;gap:14px;padding:0 12px;border-radius:4px;font-size:25px;color:#cfc4b6;white-space:nowrap}
+.si.on{background:rgba(143,182,240,.16);color:#f4eee6}
+.si.drop{box-shadow:inset 0 0 0 2px #dcaa5e;background:rgba(220,170,94,.16)}
+.fi{position:relative;flex:none;display:inline-block}
+.fi.fold{width:30px;height:22px;margin-top:4px;border-radius:2px 3px 3px 3px;background:linear-gradient(180deg,#d9a463,#b98546)}
+.fi.fold::before{content:"";position:absolute;left:0;top:-5px;width:13px;height:6px;border-radius:2px 2px 0 0;background:#c4884a}
+.fi.file{width:22px;height:28px;border-radius:2px;border:2px solid #9b9184}
+.fi.zip{background:repeating-linear-gradient(180deg,transparent 0 4px,rgba(220,170,94,.7) 4px 6px) 50% 0/4px 100% no-repeat}
+.fi.js{border-color:#8fb6f0}
+.flist{position:absolute;left:290px;right:0;top:120px;bottom:0}
+.fh{height:48px;display:grid;grid-template-columns:1fr 170px;align-items:center;padding:0 24px 0 70px;font-size:23px;color:#8f8578;border-bottom:1px solid rgba(255,236,214,.08)}
+.fl-l{position:absolute;left:0;right:0;top:48px}
+.fr{position:relative;height:60px;display:grid;grid-template-columns:46px 1fr 170px;align-items:center;padding:0 24px;font-size:26px;color:#e8dfd3;white-space:nowrap}
+.fr .ty{font-size:23px;color:#968c7f}
+.fr .nm{display:flex;align-items:center;gap:14px;overflow:hidden}
+.fr.hl{background:rgba(143,182,240,.14)}
+.fr.ok{background:rgba(220,170,94,.16);box-shadow:inset 3px 0 0 #dcaa5e}
+.tagx{display:inline-block;padding:4px 10px;border-radius:3px;font:500 22px/1.1 var(--mono);color:#1a1611;background:#e2b46a;white-space:nowrap}
+.tagx.cool{background:#a9c7f5}
+.ctx{position:absolute;width:330px;padding:6px;border-radius:6px;background:#2e2a24;border:1px solid rgba(255,236,214,.18);box-shadow:0 30px 60px -16px rgba(0,0,0,.85);opacity:0}
+.ctx div{height:50px;display:flex;align-items:center;padding:0 16px;border-radius:4px;font-size:25px;color:#e2d9cd}
+.ctx div.hl{background:rgba(143,182,240,.22);color:#fff}
+.note{position:absolute;width:640px;padding:24px 28px 26px;border-radius:6px;background:linear-gradient(170deg,#302b25,#26221d);box-shadow:inset 4px 0 0 #dcaa5e,0 50px 90px -30px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,240,222,.1)}
+.note .nl{font:500 22px/1.2 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#e2b46a}
+.note .tr{margin-top:14px;font:500 25px/1.25 var(--mono);color:#cfc4b6;white-space:pre}
+.note .tr em{font:500 22px var(--ui);font-style:normal;margin-left:14px;padding:3px 10px;border-radius:3px}
+.note .tr.x{color:#8f8578;text-decoration:line-through;text-decoration-color:rgba(255,236,214,.35)}
+.note .tr.x em{color:#d9b3a8;background:rgba(200,110,90,.18);text-decoration:none;display:inline-block}
+.note .tr.ok{color:#ecc07c}
+.note .tr.ok em{color:#1a1611;background:#e2b46a}
+.note .nt{margin-top:12px;font:400 27px/1.32 var(--ui);color:#ddd4c8}
+.note .nt b{color:#ecc07c;font-weight:500}
+.ghost{position:absolute;left:0;top:0;display:flex;align-items:center;gap:12px;padding:10px 16px;border-radius:5px;background:rgba(46,42,36,.92);border:1px solid rgba(220,170,94,.6);font-size:24px;color:#f3ede5;white-space:nowrap;box-shadow:0 20px 40px -12px rgba(0,0,0,.8);opacity:0}
+
+/* ---------- navigateur ---------- */
+.chr{left:120px;top:262px;width:1680px;height:780px}
+.ctabs{height:52px;display:flex;align-items:flex-end;gap:10px;padding:0 18px;background:rgba(0,0,0,.2)}
+.ctabs .dots{display:flex;gap:10px;align-self:center;margin-right:14px}
+.ctab{height:42px;min-width:320px;display:flex;align-items:center;gap:12px;padding:0 20px;border-radius:8px 8px 0 0;background:#2b2722;font-size:24px;color:#ece4d9;white-space:nowrap}
+.ctab i{width:16px;height:16px;border-radius:3px;background:#5d554b;flex:none}
+.ctab .x{margin-left:auto;color:#8f8578;font-size:24px}
+.ctool{position:absolute;left:0;right:0;top:52px;height:62px;display:flex;align-items:center;gap:16px;padding:0 20px;background:#2b2722;border-bottom:1px solid rgba(255,236,214,.09)}
+.cic{width:40px;height:40px;display:grid;place-items:center;font:400 30px/1 var(--ui);color:#a99f92;flex:none;border-radius:50%;position:relative}
+.cic svg{width:26px;height:26px}
+.omni{flex:1;height:44px;display:flex;align-items:center;padding:0 22px;border-radius:22px;background:#1a1815;font:400 24px/1 var(--mono);color:#ece4d9;white-space:nowrap;overflow:hidden}
+.omni .ph{font-family:var(--ui);color:#8f8578}
+.omni .caret{height:28px}
+.pinic{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;font:600 22px/1 var(--ui);color:#1a1611;background:linear-gradient(135deg,#e2b46a,#8fb6f0)}
+.cpage{position:absolute;left:0;right:0;top:114px;bottom:0;overflow:hidden}
+.loadbar{position:absolute;left:0;top:0;height:4px;width:0;background:linear-gradient(90deg,#8fb6f0,#dcaa5e)}
+.newtab{position:absolute;inset:0;display:grid;place-items:center;font:300 40px var(--disp);color:#5d554b}
+
+/* page des extensions */
+.ex-h{height:84px;display:flex;align-items:center;gap:20px;padding:0 40px;border-bottom:1px solid rgba(255,236,214,.08)}
+.ex-h h3{margin:0;font:500 34px/1 var(--ui);color:#f4eee6;flex:1}
+.ex-h .dvl{font-size:26px;color:#cfc4b6}
+.tog{position:relative;width:64px;height:34px;border-radius:17px;background:#4a443c;flex:none}
+.tog i{position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#cfc4b6}
+.devbar{height:0;overflow:hidden;display:flex;align-items:center;gap:16px;padding:0 40px;border-bottom:1px solid rgba(255,236,214,.06)}
+.cb{position:relative;flex:none;height:50px;display:flex;align-items:center;padding:0 20px;border-radius:5px;border:1px solid rgba(143,182,240,.5);font-size:24px;color:#dde9fb;white-space:nowrap}
+.cb.dim{border-color:rgba(255,236,214,.18);color:#a99f92}
+.xc{position:absolute;left:40px;top:200px;width:800px;height:244px;padding:26px 28px;border-radius:8px;background:rgba(255,236,214,.05);border:1px solid rgba(255,236,214,.12);opacity:0}
+.xc-top{display:flex;gap:22px}
+.xc-ic{width:64px;height:64px;border-radius:12px;flex:none;display:grid;place-items:center;font:600 34px/1 var(--ui);color:#1a1611;background:linear-gradient(135deg,#e2b46a,#8fb6f0)}
+.xc-n{font-size:28px;font-weight:600;color:#f6f1ea;white-space:nowrap}
+.xc-n small{font:400 24px var(--ui);color:#a99f92;margin-left:12px}
+.xc-d{margin-top:8px;font-size:24px;color:#cfc4b6;white-space:nowrap}
+.xc-id{display:inline-block;margin-top:12px;padding:3px 8px;margin-left:-8px;border-radius:4px;font:500 24px/1.2 var(--mono);color:#ecc07c;white-space:nowrap}
+.xc-f{position:absolute;left:28px;right:28px;bottom:22px;display:flex;align-items:center;gap:22px;font-size:24px;color:#a9c7f5}
+.xc-f .sp{flex:1}
+.xc-f .rl{font-size:30px;color:#a99f92}
+.xc .fl,.cb .fl,.si .fl,.inp .fl,.prow2 .fl{position:absolute;inset:0;pointer-events:none;opacity:0;border-radius:inherit;background:radial-gradient(120% 160% at 0% 50%,rgba(220,170,94,.45),rgba(220,170,94,.05) 75%)}
+.pick{position:absolute;left:390px;top:70px;width:900px;height:500px;border-radius:8px;background:linear-gradient(176deg,#36312a,#2a2621);border:1px solid rgba(255,236,214,.18);box-shadow:0 50px 100px -24px rgba(0,0,0,.9);overflow:hidden;opacity:0}
+.pk-t{height:58px;display:flex;align-items:center;padding:0 26px;font-size:26px;font-weight:600;color:#f3ede5;border-bottom:1px solid rgba(255,236,214,.1)}
+.pk-p{height:58px;display:flex;align-items:center;padding:0 26px;font-size:24px;color:#e2d9cd;white-space:nowrap}
+.pk-p .sep{color:#8f8578;margin:0 10px}
+.pick .fr{height:50px;font-size:25px}
+.pick .fr.dimf{color:#8f8578}
+.pk-f{position:absolute;left:0;right:0;bottom:0;height:80px;display:flex;align-items:center;gap:16px;padding:0 26px;border-top:1px solid rgba(255,236,214,.1);font-size:24px;color:#cfc4b6}
+.pk-f .sp{flex:1}
+.bt{position:relative;height:48px;display:flex;align-items:center;padding:0 22px;border-radius:5px;font-size:24px;white-space:nowrap;border:1px solid rgba(255,236,214,.2);color:#e2d9cd}
+.bt.pri{background:#8fb6f0;border-color:#8fb6f0;color:#14120f;font-weight:600}
+.menu{position:absolute;left:1122px;top:110px;width:480px;padding:18px 0 10px;border-radius:8px;background:#2e2a24;border:1px solid rgba(255,236,214,.18);box-shadow:0 40px 80px -20px rgba(0,0,0,.9);opacity:0}
+.menu .mh{padding:0 22px 12px;font-size:26px;font-weight:600;color:#f3ede5}
+.menu .mr{height:62px;display:flex;align-items:center;gap:16px;padding:0 22px;font-size:24px;color:#e2d9cd;white-space:nowrap}
+.menu .mr .sp{flex:1}
+.menu .mf{margin-top:8px;padding:14px 22px 6px;border-top:1px solid rgba(255,236,214,.1);font-size:24px;color:#a99f92}
+.pinb{position:relative;width:40px;height:40px;display:grid;place-items:center;border-radius:50%}
+.pinb svg{width:26px;height:26px}
+.pinb.on{background:rgba(220,170,94,.2)}
+
+/* popup de l'extension */
+.xpop{position:absolute;left:1060px;top:112px;width:600px;height:650px;border-radius:8px;overflow:hidden;background:linear-gradient(176deg,#2f2a24,#25211c);border:1px solid rgba(255,236,214,.2);box-shadow:0 50px 100px -20px rgba(0,0,0,.9);transform-origin:90% 0;opacity:0}
+.xp-h{position:relative;z-index:2;height:66px;display:flex;align-items:center;gap:14px;padding:0 24px;border-bottom:1px solid rgba(255,236,214,.1);background:#2f2a24;font-size:26px;font-weight:600;color:#f6f1ea;white-space:nowrap}
+.xp-b{position:absolute;left:0;right:0;top:66px;bottom:0;overflow:hidden}
+.xp-in{padding:6px 24px 24px}
+.xs{font:500 22px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#a99f92;padding:16px 0 8px}
+.cr{position:relative;min-height:84px;display:flex;align-items:center;gap:16px;border-bottom:1px solid rgba(255,236,214,.07)}
+.cr .cn{flex:1;min-width:0}
+.cr .cn b{display:block;font-size:26px;font-weight:600;color:#f3ede5}
+.cr .cn span{display:block;margin-top:4px;font-size:23px;color:#a99f92;white-space:nowrap}
+.cr .cn span.ok{color:#9fdcb9}
+.cr .bt{height:46px;flex:none}
+.fld{padding-top:14px}
+.fld label{display:block;font-size:24px;font-weight:500;color:#e2d9cd}
+.inp{position:relative;margin-top:8px;height:52px;display:flex;align-items:center;padding:0 16px;border-radius:5px;background:rgba(0,0,0,.25);border:1px solid rgba(255,236,214,.18);font:400 23px/1 var(--ui);color:#f3ede5;white-space:nowrap;overflow:hidden}
+.inp.dots{font:500 24px/1 var(--mono);letter-spacing:.06em}
+.inp.foc{border-color:#8fb6f0;box-shadow:0 0 0 3px rgba(143,182,240,.22)}
+.inp .caret{height:28px;background:#8fb6f0}
+.hlp{margin-top:8px;font-size:22px;line-height:1.3;color:#968c7f}
+.prow2{position:relative;height:46px;display:flex;align-items:center;gap:14px;font-size:24px;color:#e2d9cd;white-space:nowrap}
+.cbx{width:24px;height:24px;border-radius:4px;flex:none;display:grid;place-items:center;font:600 18px/1 var(--ui);color:#14120f;background:#8fb6f0}
+.pholder{font-size:23px;color:#8f8578;height:46px;display:flex;align-items:center}
+.srvh{position:relative;margin-top:16px;height:60px;display:flex;align-items:center;gap:12px;border-top:1px solid rgba(255,236,214,.1);font-size:25px;font-weight:600;color:#f3ede5;white-space:nowrap}
+.srvh .ar{display:inline-block;width:0;height:0;border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:10px solid #a99f92}
+.badge{margin-left:auto;padding:5px 12px;border-radius:12px;font:500 22px/1 var(--ui);color:#cfc4b6;background:rgba(255,236,214,.08);white-space:nowrap}
+.badge.on{color:#14120f;background:#9fdcb9}
+.srvb{height:0;overflow:hidden}
+.srvst{position:absolute;left:0;right:0;top:0;padding:10px 14px;border-radius:5px;background:rgba(159,220,185,.1);border:1px solid rgba(159,220,185,.35);font-size:23px;line-height:1.35;color:#d8f3e3;opacity:0}
+.srvst b{color:#9fdcb9}
+.xdim{position:absolute;left:0;right:0;top:114px;bottom:0;background:#0d0c0a;opacity:0;pointer-events:none}
+
+/* page Google Agenda */
+.gc-h{height:72px;display:flex;align-items:center;gap:26px;padding:0 30px;border-bottom:1px solid rgba(255,236,214,.08)}
+.gc-h .ap{font:500 24px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#b6ab9d}
+.gc-h .wk{font-size:26px;color:#ece4d9}
+.gc-h .acc{margin-left:auto;font-size:24px;color:#a99f92}
+.gc-d{position:absolute;left:0;right:0;top:72px;height:56px;display:flex}
+.gc-d .g{width:90px;flex:none}
+.gc-d div.dy{width:314px;flex:none;display:flex;align-items:baseline;gap:10px;padding:12px 0 0 18px;font-size:24px;color:#b3a99c}
+.gc-d div.dy b{font-size:30px;font-weight:500;color:#f4eee6}
+.gc-g{position:absolute;left:0;right:0;top:128px;bottom:0;background-image:repeating-linear-gradient(180deg,rgba(255,236,214,.07) 0 1px,transparent 1px 76px);border-top:1px solid rgba(255,236,214,.1)}
+.gc-g .hr{position:absolute;left:0;width:76px;text-align:right;font:400 22px/1 var(--mono);color:#968c7f;transform:translateY(-50%)}
+.gvl{position:absolute;top:72px;bottom:0;width:1px;background:rgba(255,236,214,.07)}
+.gev{position:absolute;border-radius:4px;padding:6px 12px 6px 16px;overflow:hidden;color:#f5f8fd;background:linear-gradient(180deg,rgba(143,182,240,.36),rgba(143,182,240,.24));box-shadow:inset 4px 0 0 #8fb6f0}
+.gev b{display:block;font-weight:600;font-size:24px;line-height:1.12;white-space:nowrap}
+.gev small{display:block;margin-top:2px;font:400 22px/1.1 var(--mono);color:#d3e0f4}
+.gev.teal{background:linear-gradient(180deg,rgba(134,203,187,.32),rgba(134,203,187,.2));box-shadow:inset 4px 0 0 #86cbbb}
+.gev.draft{background:rgba(143,182,240,.12);box-shadow:inset 0 0 0 2px rgba(143,182,240,.8)}
+.keycap{position:absolute;left:420px;top:150px;width:280px;padding:26px 0 22px;border-radius:10px;text-align:center;background:rgba(20,18,15,.88);border:1px solid rgba(255,236,214,.14);box-shadow:0 30px 60px -20px rgba(0,0,0,.8);opacity:0}
+.keycap .k{display:inline-grid;place-items:center;width:130px;height:116px;border-radius:12px;font:500 46px/1 var(--mono);color:#f3ede5;background:linear-gradient(180deg,#3a352e,#29251f);border:1px solid rgba(255,236,214,.25);box-shadow:0 10px 0 #191714,0 30px 50px -10px rgba(0,0,0,.8)}
+.keycap span{display:block;margin-top:24px;font-size:26px;color:#cfc4b6}
+.cpop{left:760px;top:36px;width:640px;opacity:0}
+.cpop .ext{height:0}
+
+/* ouverture et fin */
+.s1-p .sm{color:#e2b46a}
+.steps{position:absolute;left:150px;top:720px;display:flex;align-items:center;gap:18px}
+.stp{display:flex;align-items:center;gap:14px;padding:16px 22px;border:1.5px solid rgba(220,170,94,.5);background:rgba(20,18,15,.5);font-size:28px;color:#ece4d9;white-space:nowrap}
+.stp b{font:500 24px/1 var(--mono);color:#e2b46a}
+.stp-a{width:26px;height:2px;background:rgba(220,170,94,.5)}
+.fin-n{margin-top:40px;font:500 24px/1.5 var(--mono);letter-spacing:.04em;color:#a99f92}
+.fin-n b{color:#e2b46a;font-weight:500}
+/* cartouche */
+.plate{position:absolute;right:76px;top:62px;display:flex;align-items:stretch;border:1.5px solid rgba(220,170,94,.55);font:500 24px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#cfc4b6;background:rgba(20,18,15,.6)}
+.plate span{padding:10px 16px;white-space:nowrap}
+.plate span+span{border-left:1.5px solid rgba(220,170,94,.55);color:#ecc07c}
+
+/* titres plein écran */
+.s1{position:absolute;left:150px;top:196px}
+.ttl{margin:0;font:300 124px/1 var(--disp);font-stretch:82%;letter-spacing:-.025em;color:#f6f1ea;white-space:nowrap}
+.ln{display:block;overflow:hidden;padding-bottom:.12em;margin-bottom:-.08em}
+.ln>span{display:inline-block}
+.s1-p{margin:34px 0 0;font:400 40px/1.3 var(--ui);color:#c3b8aa;letter-spacing:-.005em}
+.arr{display:inline-block;width:.86em;height:.5em;vertical-align:.12em;margin:0 .2em 0 .22em;overflow:visible}
+.caps{position:absolute;left:0;top:0}
+.cap{position:absolute;left:112px;top:62px;width:1400px}
+.cap-l{font:500 24px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#b8ad9f;white-space:nowrap}
+.cap-l b{color:#e2b46a;font-weight:500;margin-right:16px}
+.cap-h{margin-top:16px;font:300 60px/1.06 var(--disp);font-stretch:85%;letter-spacing:-.015em;color:#f6f1ea}
+.cap-s{position:absolute;left:0;top:118px;font:400 30px/1.3 var(--ui);color:#c8bdaf;white-space:nowrap}
+.cap-s.em{font-size:34px;font-weight:500;color:#ecc07c;top:116px}
+.cap-s.two{top:186px}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.14em;margin-bottom:-.14em}
+.w>i{display:inline-block;font-style:normal}
+.s8{position:absolute;left:0;top:0;width:1920px;height:1080px}
+.g-lab{position:absolute;left:150px;top:268px;font:500 24px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#e2b46a}
+.gar{position:absolute;left:150px;transform-origin:0 0}
+.g-t{font:300 66px/1.08 var(--disp);font-stretch:85%;letter-spacing:-.015em;color:#f6f1ea;white-space:nowrap}
+.g-s{margin-top:10px;font:400 30px/1.3 var(--ui);color:#b8ad9f}
+.node{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(220,170,94,.28),0 0 20px 5px rgba(220,170,94,.55);opacity:0}
+.fin{position:absolute;left:150px;top:196px}
+.fin-s{margin:30px 0 0;font:400 40px/1.2 var(--ui);color:#c3b8aa}
+.fin-s i{font-style:normal;color:#e2b46a;margin:0 .3em}
+.beams{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:visible;pointer-events:none}
+.mouse{position:absolute;left:0;top:0;width:40px;height:50px;margin:-3px 0 0 -4px;transform-origin:4px 3px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55));opacity:0}
+.rip{position:absolute;left:0;top:0;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:2px solid rgba(255,248,238,.9);opacity:0}
+</style>
+
+<div class="page" id="page">
+ <div class="player">
+  <div class="frame" id="frame">
+   <div class="viz" role="img" aria-label="Animation d’une minute : installer l’extension Chrome Asana ↔ Google Agenda. Extraire le dossier et le ranger à un endroit définitif, activer le Mode développeur dans chrome://extensions, charger l’extension non empaquetée, l’épingler, connecter Google Agenda et Asana dans la popup, brancher éventuellement le serveur de synchronisation, puis recharger Google Agenda.">
+   <div class="stage" id="stage" aria-hidden="true">
+    <div class="bgl"></div>
+    <div class="grid-bg"></div>
+    <div class="blob b1" id="blob1"></div>
+    <div class="blob b2" id="blob2"></div>
+    <div class="spot" id="spot"></div>
+    <div class="sheet"><i></i><i></i><i></i><i></i></div>
+
+    <div class="world" id="world">
+     <!-- explorateur (scène 2) -->
+     <div class="win exp" id="exp">
+      <div class="tb"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span class="tb-app">Explorateur de fichiers</span></div>
+      <div class="pathb"><span class="nav">‹ ›</span><div class="crumb" id="crumb"></div></div>
+      <div class="side">
+       <div class="sh">Accès rapide</div>
+       <div class="si"><i class="fi fold"></i>Bureau</div>
+       <div class="si" id="sDoc"><i class="fi fold"></i>Documents<i class="fl" id="sDocFl"></i></div>
+       <div class="si" id="sDl"><i class="fi fold"></i>Téléchargements</div>
+       <div class="si"><i class="fi fold"></i>Images</div>
+      </div>
+      <div class="flist">
+       <div class="fh"><span>Nom</span><span>Type</span></div>
+       <div class="fl-l" id="L0">
+        <div class="fr" id="rZip"><i class="fi file zip"></i><span class="nm">asana-google-agenda.zip</span><span class="ty">Dossier compressé</span></div>
+        <div class="fr"><i class="fi file"></i><span class="nm">photo-chantier.jpg</span><span class="ty">Image JPEG</span></div>
+        <div class="fr"><i class="fi file"></i><span class="nm">notes-reunion.txt</span><span class="ty">Document texte</span></div>
+       </div>
+       <div class="fl-l" id="L1">
+        <div class="fr" id="rDup"><i class="fi fold"></i><span class="nm">asana-google-agenda <b class="tagx" id="dupTag">dossier en double</b></span><span class="ty">Dossier</span></div>
+       </div>
+       <div class="fl-l" id="L2">
+        <div class="fr"><i class="fi fold"></i><span class="nm">background</span><span class="ty">Dossier</span></div>
+        <div class="fr"><i class="fi fold"></i><span class="nm">content</span><span class="ty">Dossier</span></div>
+        <div class="fr"><i class="fi fold"></i><span class="nm">docs</span><span class="ty">Dossier</span></div>
+        <div class="fr"><i class="fi fold"></i><span class="nm">popup</span><span class="ty">Dossier</span></div>
+        <div class="fr"><i class="fi file js"></i><span class="nm">background.js</span><span class="ty">Fichier JS</span></div>
+        <div class="fr"><i class="fi file js"></i><span class="nm">config.js</span><span class="ty">Fichier JS</span></div>
+        <div class="fr" id="rMan"><i class="fi file"></i><span class="nm">manifest.json <b class="tagx" id="manTag">✓ le bon dossier</b></span><span class="ty">Fichier JSON</span></div>
+       </div>
+       <div class="fl-l" id="L3">
+        <div class="fr"><i class="fi file"></i><span class="nm">devis-exemple.pdf</span><span class="ty">Document PDF</span></div>
+        <div class="fr" id="rDoc"><i class="fi fold"></i><span class="nm">asana-google-agenda <b class="tagx cool" id="docTag">✓ définitif</b></span><span class="ty">Dossier</span></div>
+       </div>
+      </div>
+      <div class="ctx" id="ctx" style="left:560px;top:250px"><div>Ouvrir</div><div id="ctxX">Extraire tout…</div><div>Copier le chemin d’accès</div></div>
+     </div>
+     <div class="note" id="trap" style="left:1230px;top:300px;width:620px">
+      <div class="nl">Piège Windows · « Extraire tout »</div>
+      <div class="tr x" id="tr1">asana-google-agenda\<em>pas celui-ci</em></div>
+      <div class="tr ok" id="tr2">└ asana-google-agenda\<em>celui-ci</em></div>
+      <div class="tr" id="tr3">    └ manifest.json</div>
+     </div>
+     <div class="note" id="why" style="left:1230px;top:640px;width:620px">
+      <div class="nl">Pourquoi un emplacement définitif</div>
+      <div class="nt">L’identifiant de l’extension dépend du <b>chemin du dossier</b>&nbsp;: ne le déplacez plus ensuite.</div>
+     </div>
+
+     <!-- navigateur (scènes 3 à 7) -->
+     <div class="win chr" id="chr">
+      <div class="ctabs"><span class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i></span><div class="ctab"><i></i><span id="tabT"></span><span class="x">×</span></div></div>
+      <div class="ctool">
+       <span class="cic">‹</span><span class="cic">›</span><span class="cic" id="reload">↻</span>
+       <div class="omni" id="omni"><span id="omniT"></span><i class="caret" id="omniCaret"></i></div>
+       <span class="cic" id="pinIcon"><i class="pinic">↔</i><i class="fl" id="pinIconFl" style="position:absolute;inset:-4px;border-radius:50%"></i></span>
+       <span class="cic" id="puz"><svg viewBox="0 0 24 24" fill="none" stroke="#cfc4b6" stroke-width="1.8" stroke-linejoin="round"><path d="M10 3.5a2 2 0 0 1 4 0V6h4v4h-1.5a2 2 0 0 0 0 4H18v4h-4v-1.5a2 2 0 0 0-4 0V18H6v-4H4.5a2 2 0 0 1 0-4H6V6h4z"/></svg></span>
+       <span class="cic">⋮</span>
+      </div>
+      <div class="cpage" id="pgNew"><div class="newtab">Nouvel onglet</div></div>
+      <div class="cpage" id="pgExt">
+       <div class="ex-h"><h3>Extensions</h3><span class="dvl">Mode développeur</span><span class="tog" id="devTog"><i id="devKnob"></i></span></div>
+       <div class="devbar" id="devBar"><span class="cb" id="bLoad">Charger l’extension non empaquetée<i class="fl" id="bLoadFl"></i></span><span class="cb dim">Empaqueter l’extension</span><span class="cb dim">Mettre à jour</span></div>
+       <div class="xc" id="xc">
+        <div class="xc-top"><span class="xc-ic">↔</span><div>
+         <div class="xc-n">Asana ↔ Google Agenda<small>1.9.0</small></div>
+         <div class="xc-d">Relie Google Agenda et Asana dans les deux sens.</div>
+         <div class="xc-id" id="xcId">ID&nbsp;: abcdefghijklmnopabcdefghijklmnop</div>
+        </div></div>
+        <div class="xc-f"><span>Détails</span><span>Supprimer</span><span class="sp"></span><span class="rl">↻</span><span class="tog" style="background:#8fb6f0"><i style="transform:translateX(30px);background:#fff"></i></span></div>
+        <i class="fl" id="xcFl"></i>
+       </div>
+       <div class="pick" id="pick">
+        <div class="pk-t">Sélectionner le dossier de l’extension</div>
+        <div class="pk-p">Documents<span class="sep">›</span>asana-google-agenda</div>
+        <div class="fr dimf"><i class="fi fold"></i><span class="nm">background</span><span class="ty">Dossier</span></div>
+        <div class="fr dimf"><i class="fi fold"></i><span class="nm">content</span><span class="ty">Dossier</span></div>
+        <div class="fr dimf"><i class="fi fold"></i><span class="nm">popup</span><span class="ty">Dossier</span></div>
+        <div class="fr ok"><i class="fi file"></i><span class="nm">manifest.json <b class="tagx">✓</b></span><span class="ty">Fichier JSON</span></div>
+        <div class="pk-f"><span>Dossier&nbsp;: asana-google-agenda</span><span class="sp"></span><span class="bt">Annuler</span><span class="bt pri" id="bPick">Sélectionner un dossier</span></div>
+       </div>
+      </div>
+      <div class="cpage" id="pgCal">
+       <div class="loadbar" id="loadbar"></div>
+       <div id="calIn">
+        <div class="gc-h"><span class="ap">Google Agenda</span><span class="wk">Semaine du 19 au 23 octobre</span><span class="acc">vous@exemple.com</span></div>
+        <div class="gc-d"><div class="g"></div><div class="dy"><span>lun.</span><b>19</b></div><div class="dy"><span>mar.</span><b>20</b></div><div class="dy"><span>mer.</span><b>21</b></div><div class="dy"><span>jeu.</span><b>22</b></div><div class="dy"><span>ven.</span><b>23</b></div></div>
+        <div class="gvl" style="left:90px"></div><div class="gvl" style="left:404px"></div><div class="gvl" style="left:718px"></div><div class="gvl" style="left:1032px"></div><div class="gvl" style="left:1346px"></div>
+        <div class="gc-g">
+         <span class="hr" style="top:76px">10 h</span><span class="hr" style="top:152px">11 h</span><span class="hr" style="top:228px">12 h</span><span class="hr" style="top:304px">13 h</span><span class="hr" style="top:380px">14 h</span><span class="hr" style="top:456px">15 h</span>
+         <div class="gev" style="left:95px;top:3px;width:304px;height:70px"><b>Point équipe</b><small>9:00 – 10:00</small></div>
+         <div class="gev teal" style="left:723px;top:155px;width:304px;height:70px"><b>Livraison carrelage</b><small>11:00 – 12:00</small></div>
+         <div class="gev" style="left:1037px;top:79px;width:304px;height:108px"><b>Métré salle de bain</b><small>10:00 – 11:30</small></div>
+         <div class="gev teal" style="left:1351px;top:307px;width:304px;height:70px"><b>Rendez-vous showroom</b><small>13:00 – 14:00</small></div>
+         <div class="gev draft" id="gDraft" style="left:409px;top:383px;width:304px;height:70px"><b id="gDraftT"></b><small>14:00 – 15:00</small></div>
+        </div>
+       </div>
+       <div class="keycap" id="key"><span class="k" id="keyK">F5</span><span>Recharger l’onglet</span></div>
+       <div class="pop cpop" id="cpop">
+        <div class="pop-top"><span class="grip"></span><span class="x">×</span></div>
+        <div class="pop-title"><span id="cpopT"></span><i class="caret" id="cpopCaret"></i></div>
+        <div class="pop-tabs"><span class="on">Événement</span></div>
+        <div class="ext" id="cpExt"><div class="ext-in">
+         <div class="ext-l"><i></i>Projet Asana<em>ajoutée par l’extension</em></div>
+         <div class="selw"><div class="sel" id="cpSel"><span id="cpSelV"></span><svg viewBox="0 0 24 24" fill="none" stroke="#eadfcf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg><i class="fl fw" id="cpSelFl"></i></div>
+          <div class="dd" id="cpDd">
+           <div class="opt cur">Aucun – ne pas créer de tâche</div>
+           <div class="opt" id="oLav">Cuisine Lavande</div>
+           <div class="opt">Escalier Cèdre</div>
+           <div class="opt">Showroom</div>
+          </div></div>
+        </div></div>
+        <div class="prow"><svg viewBox="0 0 24 24" fill="none" stroke="#e2d9cd" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>mardi 20 octobre · 14:00 – 15:00</div>
+        <div class="pfoot"><span class="pmore">Autres options</span><span class="save">Enregistrer</span></div>
+       </div>
+      </div>
+      <div class="xdim" id="xdim"></div>
+      <div class="menu" id="menu">
+       <div class="mh">Extensions</div>
+       <div class="mr"><i class="pinic">↔</i><span>Asana ↔ Google Agenda</span><span class="sp"></span><span class="pinb" id="pinBtn"><svg viewBox="0 0 24 24" fill="none" stroke="#cfc4b6" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" id="pinSvg"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg></span></div>
+       <div class="mf">Gérer les extensions</div>
+      </div>
+      <div class="xpop" id="xpop">
+       <div class="xp-h"><i class="pinic">↔</i>Asana ↔ Google Agenda</div>
+       <div class="xp-b"><div class="xp-in" id="xpIn">
+        <div class="xs">Connexions</div>
+        <div class="cr"><div class="cn"><b>Google Agenda</b><span id="stG">Non connecté</span></div><span class="bt" id="bG">Connecter</span></div>
+        <div class="cr"><div class="cn"><b>Asana</b><span id="stA">Non connecté</span></div><span class="bt" id="bA">Connecter</span></div>
+        <div class="fld" id="fSec"><label>Secret client Asana</label><div class="inp dots" id="inSec"><span id="inSecV"></span><i class="caret" id="inSecC"></i></div>
+         <div class="hlp">Asana Developer Console › OAuth › Client secret.</div></div>
+        <div class="xs">Projets Asana synchronisés</div>
+        <div class="pholder" id="projPh">Connectez Asana pour afficher vos projets.</div>
+        <div id="projL">
+         <div class="prow2" id="pj0"><i class="cbx">✓</i>Colonne « Agenda » dans tous mes projets</div>
+         <div class="prow2" id="pj1"><i class="cbx">✓</i>Cuisine Lavande</div>
+         <div class="prow2" id="pj2"><i class="cbx">✓</i>Escalier Cèdre</div>
+         <div class="prow2" id="pj3"><i class="cbx">✓</i>Showroom</div>
+        </div>
+        <div class="srvh" id="srvH"><i class="ar" id="srvAr"></i>Serveur de synchronisation<span class="badge" id="srvBadge">non utilisé</span></div>
+        <div class="srvb" id="srvB"><div id="srvBin">
+         <div class="hlp" style="margin-top:0">Facultatif. Avec votre serveur Cloudflare, la synchronisation continue même Chrome fermé.</div>
+         <div class="fld"><label>Adresse du serveur</label><div class="inp" id="inUrl"><span id="inUrlV"></span><i class="caret" id="inUrlC"></i></div></div>
+         <div class="fld"><label>Clé du serveur</label><div class="inp dots" id="inKey"><span id="inKeyV"></span><i class="caret" id="inKeyC"></i></div></div>
+         <div style="position:relative;margin-top:16px;height:92px"><span class="bt pri" id="bUse" style="display:inline-flex">Utiliser ce serveur</span>
+          <div class="srvst" id="srvSt"><b>● actif</b> · exemple-sync.exemple.workers.dev<br>état reçu le 20/10 à 10:42</div></div>
+        </div></div>
+       </div></div>
+      </div>
+     </div>
+    </div>
+
+    <div class="ghost" id="ghost"><i class="fi fold"></i>asana-google-agenda</div>
+    <div class="scrim" id="scrim"></div>
+    <div class="plate" id="plate"><span>Atelier Ardoise</span><span id="plateN">Pl. 01 / 07</span></div>
+
+    <div class="s1" id="s1" style="top:230px">
+     <h1 class="ttl"><span class="ln"><span id="s1a">Installer l’extension</span></span></h1>
+     <p class="s1-p"><span class="ln"><span id="s1c">Asana ↔ Google Agenda <span class="sm">·</span> environ 3 minutes.</span></span><span class="ln"><span id="s1d">Google Chrome, sous Windows ou macOS.</span></span></p>
+    </div>
+    <div class="steps" id="steps">
+     <div class="stp" id="st1"><b>01</b>Dossier</div><i class="stp-a" id="sa1"></i>
+     <div class="stp" id="st2"><b>02</b>Mode développeur</div><i class="stp-a" id="sa2"></i>
+     <div class="stp" id="st3"><b>03</b>Charger, épingler</div><i class="stp-a" id="sa3"></i>
+     <div class="stp" id="st4"><b>04</b>Connecter</div>
+    </div>
+
+    <div class="caps" id="caps">
+     <div class="cap" id="cap2"><div class="cap-l"><b>02</b>Télécharger et extraire</div><div class="cap-h split">Un dossier, à un endroit définitif.</div>
+      <div class="cap-s split" id="cap2a">Téléchargez le zip, puis extrayez-le.</div>
+      <div class="cap-s split" id="cap2b">Windows, «&nbsp;Extraire tout&nbsp;»&nbsp;: prenez le dossier qui contient manifest.json.</div>
+      <div class="cap-s split" id="cap2c">Rangez-le par exemple dans Documents, pas dans Téléchargements.</div></div>
+     <div class="cap" id="cap3"><div class="cap-l"><b>03</b>chrome://extensions</div><div class="cap-h split">Activez le Mode développeur.</div>
+      <div class="cap-s split" id="cap3a">Saisissez chrome://extensions dans la barre d’adresse.</div>
+      <div class="cap-s split" id="cap3b">Interrupteur «&nbsp;Mode développeur&nbsp;», en haut à droite.</div></div>
+     <div class="cap" id="cap4"><div class="cap-l"><b>04</b>Charger l’extension</div><div class="cap-h split">Chargez le dossier, puis épinglez.</div>
+      <div class="cap-s split" id="cap4a">«&nbsp;Charger l’extension non empaquetée&nbsp;» → le dossier qui contient manifest.json.</div>
+      <div class="cap-s split" id="cap4b">La carte de l’extension apparaît, avec son identifiant.</div>
+      <div class="cap-s split" id="cap4c">Icône puzzle → épingle&nbsp;: l’extension reste dans la barre.</div></div>
+     <div class="cap" id="cap5"><div class="cap-l"><b>05</b>Connexions</div><div class="cap-h split">Connectez Google Agenda et Asana.</div>
+      <div class="cap-s split" id="cap5a">Ouvrez la popup&nbsp;: Google Agenda › Connecter.</div>
+      <div class="cap-s split" id="cap5b">Collez le secret client Asana, puis Asana › Connecter.</div>
+      <div class="cap-s split" id="cap5c">Vos projets Asana s’affichent dans la popup.</div></div>
+     <div class="cap" id="cap6"><div class="cap-l"><b>06</b>Facultatif</div><div class="cap-h split">Serveur de synchronisation.</div>
+      <div class="cap-s split" id="cap6a">Adresse et clé de votre serveur Cloudflare.</div>
+      <div class="cap-s split" id="cap6b">«&nbsp;Utiliser ce serveur&nbsp;»&nbsp;: la section indique «&nbsp;actif&nbsp;».</div></div>
+     <div class="cap" id="cap7"><div class="cap-l"><b>07</b>Première utilisation</div><div class="cap-h split">Rechargez Google Agenda.</div>
+      <div class="cap-s split" id="cap7a">F5 sur l’onglet Google Agenda.</div>
+      <div class="cap-s split" id="cap7b">La liste «&nbsp;Projet Asana&nbsp;» apparaît dans la fenêtre de l’événement.</div></div>
+    </div>
+
+    <div class="fin" id="fin" style="top:300px">
+     <h2 class="ttl"><span class="ln"><span id="finT">Extension installée.</span></span></h2>
+     <p class="fin-s ln"><span id="finS">Asana<i>↔</i>Google Agenda, prête à synchroniser.</span></p>
+     <div class="fin-n ln"><span id="finN" style="display:inline-block">Guide complet <b>docs/GUIDE.md</b> · serveur <b>server/README.md</b></span></div>
+    </div>
+
+    <div class="rip" id="rip"></div>
+    <div class="mouse" id="cur"><svg width="40" height="50" viewBox="0 0 40 50"><path d="M4 3 L4 38 L13 30.5 L19.5 44.5 L25.6 41.8 L19.2 28 L31 28 Z" fill="#ffffff" stroke="#14110d" stroke-width="2.4" stroke-linejoin="round"/></svg></div>
+    <div class="vig"></div>
+   </div>
+   </div>
+   <button class="replay" id="replay" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Rejouer</button>
+  </div>
+
+  <div class="controls" id="controls">
+   <button class="btn" id="bPlay" type="button" aria-label="Lecture"><svg id="icPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg><svg id="icPause" viewBox="0 0 24 24" fill="currentColor" style="display:none" aria-hidden="true"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg><svg id="icReplay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg><span class="lbl" id="bPlayL">Lecture</span></button>
+   <button class="btn" id="bRestart" type="button" aria-label="Recommencer" title="Recommencer"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="5" width="3" height="14" rx="1"/><path d="M20 5v14L9 12z"/></svg></button>
+   <button class="btn" id="bPrev" type="button" aria-label="Chapitre précédent" title="Chapitre précédent (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+   <button class="btn" id="bNext" type="button" aria-label="Chapitre suivant" title="Chapitre suivant (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+   <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Position dans l’animation" aria-valuemin="0" aria-valuemax="59" aria-valuenow="0" aria-valuetext="0 s">
+    <div class="bar-track"><div class="bar-fill" id="fill"></div></div>
+    <div id="ticks"></div>
+    <div class="bar-thumb" id="thumb"></div>
+   </div>
+   <div class="time" id="time">0:00 / 0:59</div>
+   <div class="meta"><span class="chap" id="chap"><b>01</b>Ouverture</span><span class="hint" id="hint">Espace&nbsp;: lecture / pause · ← →&nbsp;: chapitres</span></div>
+  </div>
+  <p class="sr-only" id="live" aria-live="polite"></p>
+ </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+/* ===================== horloge, chapitres ===================== */
+const DUR = 59;
+const CH = [
+  { t: 0,    label: 'Ouverture',                 still: 3.4 },
+  { t: 4.6,  label: 'Télécharger et extraire',   still: 10.4 },
+  { t: 13.4, label: 'Mode développeur',          still: 19.0 },
+  { t: 20.0, label: 'Charger et épingler',       still: 29.6 },
+  { t: 31.0, label: 'Connecter Google et Asana', still: 40.2 },
+  { t: 41.2, label: 'Serveur (facultatif)',      still: 47.8 },
+  { t: 48.4, label: 'Google Agenda et fin',      still: 59 }
+];
+/* ===================== outils ===================== */
+const $ = id => document.getElementById(id);
+const cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const E = {
+  lin: x => x,
+  o2: x => 1 - (1 - x) * (1 - x),
+  o3: x => 1 - Math.pow(1 - x, 3),
+  o4: x => 1 - Math.pow(1 - x, 4),
+  i2: x => x * x,
+  io2: x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2,
+  io3: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2,
+  expo: x => x <= 0 ? 0 : x >= 1 ? 1 : x < .5 ? Math.pow(2, 20 * x - 10) / 2 : (2 - Math.pow(2, -20 * x + 10)) / 2,
+  back: x => { const c1 = 1.3, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+};
+const P = (t, a, b, e = E.io3) => e(cl((t - a) / (b - a)));
+const L = (a, b, p) => a + (b - a) * p;
+const bump = (t, a, b) => { const p = cl((t - a) / (b - a)); return p <= 0 || p >= 1 ? 0 : Math.sin(Math.PI * p); };
+const flash = (t, a, b) => t < a ? 0 : (1 - P(t, a, b, E.o2)) * P(t, a, a + .08, E.lin);
+const r2 = v => Math.round(v * 100) / 100;
+
+function kf(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const k = keys[i];
+    if (t <= k[0]) { const p = (k[2] || E.io3)(cl((t - keys[i - 1][0]) / (k[0] - keys[i - 1][0]))); return L(keys[i - 1][1], k[1], p); }
+  }
+  return keys[keys.length - 1][1];
+}
+function track(keys, defs) {
+  let prev = Object.assign({}, defs);
+  const n = keys.map(k => { prev = Object.assign({}, prev, k[1]); return [k[0], prev, k[2] || E.io3]; });
+  const props = Object.keys(n[0][1]);
+  return t => {
+    if (t <= n[0][0]) return n[0][1];
+    for (let i = 1; i < n.length; i++) {
+      if (t <= n[i][0]) {
+        const a = n[i - 1], b = n[i], p = b[2](cl((t - a[0]) / (b[0] - a[0]))), o = {};
+        for (const k of props) o[k] = L(a[1][k], b[1][k], p);
+        return o;
+      }
+    }
+    return n[n.length - 1][1];
+  };
+}
+function st(el, prop, val) { const c = el._c || (el._c = {}); if (c[prop] !== val) { c[prop] = val; el.style[prop] = val; } }
+function op(el, v) { v = Math.round(cl(v) * 1000) / 1000; st(el, 'opacity', String(v)); st(el, 'visibility', v <= 0.001 ? 'hidden' : 'visible'); }
+function tf(el, v) { st(el, 'transform', v); }
+function tx(el, s) { if (el._t !== s) { el._t = s; el.textContent = s; } }
+function htm(el, s) { if (el._h !== s) { el._h = s; el.innerHTML = s; } }
+function cls(el, c, on) { const k = '_k' + c; if (el[k] !== on) { el[k] = on; el.classList.toggle(c, on); } }
+function typed(s, t, a, b) { return s.slice(0, Math.round(s.length * cl((t - a) / (b - a)))); }
+function mix(c1, c2, p) {
+  const a = parseInt(c1.slice(1), 16), b = parseInt(c2.slice(1), 16);
+  const r = Math.round(L(a >> 16, b >> 16, p)), g = Math.round(L((a >> 8) & 255, (b >> 8) & 255, p)), bl = Math.round(L(a & 255, b & 255, p));
+  return 'rgb(' + r + ',' + g + ',' + bl + ')';
+}
+const hm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+
+
+/* ===================== éléments ===================== */
+const stage = $('stage'), frame = $('frame'), world = $('world'), page = $('page');
+const els = {};
+document.querySelectorAll('.stage [id]').forEach(e => { els[e.id] = e; });
+const g = id => els[id] || $(id);
+
+/* découpe des légendes en mots */
+document.querySelectorAll('.split').forEach(el => {
+  const nodes = Array.from(el.childNodes); el.textContent = '';
+  nodes.forEach(nd => {
+    if (nd.nodeType === 3) {
+      const parts = nd.textContent.split(' ');
+      parts.forEach((w, i) => {
+        if (w) { const s = document.createElement('span'); s.className = 'w'; const ii = document.createElement('i'); ii.textContent = w; s.appendChild(ii); el.appendChild(s); }
+        if (i < parts.length - 1) el.appendChild(document.createTextNode(' '));
+      });
+    } else el.appendChild(nd);
+  });
+  el._w = Array.from(el.querySelectorAll('.w > i'));
+});
+
+const CAPS = [
+  { id: 'cap2', tin: 4.9,  tout: 13.25, subs: [['cap2a', 5.6, 8.45], ['cap2b', 8.6, 11.0], ['cap2c', 11.15, 13.25]] },
+  { id: 'cap3', tin: 13.7, tout: 19.85, subs: [['cap3a', 14.1, 16.4], ['cap3b', 16.55, 19.85]] },
+  { id: 'cap4', tin: 20.2, tout: 30.85, subs: [['cap4a', 20.5, 23.5], ['cap4b', 23.65, 25.9], ['cap4c', 26.05, 30.85]] },
+  { id: 'cap5', tin: 31.2, tout: 41.0,  subs: [['cap5a', 31.6, 33.6], ['cap5b', 33.75, 37.0], ['cap5c', 37.15, 41.0]] },
+  { id: 'cap6', tin: 41.4, tout: 48.25, subs: [['cap6a', 41.8, 45.6], ['cap6b', 45.75, 48.25]] },
+  { id: 'cap7', tin: 48.6, tout: 54.4,  subs: [['cap7a', 49.0, 51.0], ['cap7b', 51.15, 54.4]] }
+].map(c => {
+  const el = $(c.id);
+  return { el, tin: c.tin, tout: c.tout, label: el.querySelector('.cap-l'), head: el.querySelector('.cap-h'), subs: c.subs.map(s => ({ el: $(s[0]), tin: s[1], tout: s[2] })) };
+});
+
+/* ===================== géométrie ===================== */
+let K = 1, SR = null, RC = new Map();
+function R(id) {
+  if (RC.has(id)) return RC.get(id);
+  const r = g(id).getBoundingClientRect();
+  const o = { x: (r.left - SR.left) / K, y: (r.top - SR.top) / K, w: r.width / K, h: r.height / K };
+  RC.set(id, o); return o;
+}
+const at = (id, fx = .5, fy = .5) => () => { const r = R(id); return { x: r.x + r.w * fx, y: r.y + r.h * fy }; };
+const fixed = (x, y) => () => ({ x, y });
+
+/* ===================== pistes ===================== */
+const WDEF = { x: 0, y: 0, s: 1, rx: 0, ry: 0, f: 1 };
+const EXP_TR = track([
+  [0, { x: -40, y: 50, s: .95, ry: 8 }],
+  [4.6, {}],
+  [5.3, { x: 0, y: 0, s: 1, ry: 0 }, E.o3],
+  [13.0, {}],
+  [13.6, { x: -120, y: 0, s: .96, ry: 10 }, E.io2]
+], WDEF);
+const EXP_O = [[4.6, 0], [5.1, 1, E.o2], [13.0, 1], [13.5, 0, E.io2]];
+const CHR_TR = track([
+  [0, { x: 80, y: 50, s: .95, ry: -8 }],
+  [13.3, {}],
+  [14.0, { x: 0, y: 0, s: 1, ry: 0 }, E.o3],
+  [54.3, {}],
+  [55.0, { x: 0, y: 40, s: .94, rx: 6 }, E.io2]
+], WDEF);
+const CHR_O = [[13.3, 0], [13.8, 1, E.o2], [54.3, 1], [54.9, 0, E.io2]];
+const CAM = track([
+  [0, { x: 960, y: 540, s: 1 }],
+  [15.6, {}],
+  [16.3, { x: 1000, y: 560, s: 1.08 }, E.io3],
+  [19.6, {}],
+  [20.3, { x: 960, y: 540, s: 1 }, E.io3],
+  [25.7, {}],
+  [26.5, { x: 1450, y: 480, s: 1.35 }, E.io3],
+  [30.5, {}],
+  [31.4, { x: 1260, y: 580, s: 1 }, E.io3],
+  [48.3, {}],
+  [49.1, { x: 960, y: 540, s: 1 }, E.io3]
+], { x: 960, y: 540, s: 1 });
+const FOCUS = track([
+  [0, { x: 700, y: 520 }], [4.6, {}], [5.4, { x: 650, y: 620 }], [9, { x: 1400, y: 520 }], [13.4, { x: 1100, y: 560 }],
+  [20, { x: 900, y: 600 }], [26, { x: 1300, y: 420 }], [31, { x: 1300, y: 640 }], [48.4, { x: 960, y: 600 }], [55, { x: 700, y: 520 }]
+], { x: 960, y: 540 });
+
+/* curseur : [début, arrivée, cible, arc] */
+const CUR = [
+  [5.4, 5.4, fixed(1100, 1010)],
+  [5.5, 6.05, at('rZip', .3, .55), 40],
+  [6.45, 6.85, at('ctxX', .35, .55), 20],
+  [7.6, 8.05, at('rDup', .25, .55), 30],
+  [10.5, 10.9, at('L2', .55, .93), 30],
+  [11.1, 11.8, at('sDoc', .45, .55), 40],
+  [12.1, 12.7, fixed(1100, 1000), 20],
+  [15.4, 15.4, fixed(1500, 1000)],
+  [15.5, 16.4, at('devTog', .5, .5), 50],
+  [20.2, 20.8, at('bLoad', .3, .55), 50],
+  [22.5, 23.1, at('bPick', .5, .55), 30],
+  [23.6, 24.2, fixed(1180, 900), 30],
+  [26.2, 26.9, at('puz', .5, .55), 40],
+  [27.4, 27.85, at('pinBtn', .5, .55), 20],
+  [29.2, 29.7, at('pinIcon', .5, .6), 20],
+  [32.0, 32.5, at('bG', .5, .55), 30],
+  [33.7, 34.2, at('inSec', .4, .55), 30],
+  [35.6, 36.1, at('bA', .5, .55), 30],
+  [37.4, 37.9, fixed(1500, 940), 20],
+  [41.4, 41.4, fixed(1500, 940)],
+  [41.5, 42.1, at('srvH', .3, .5), 30],
+  [42.8, 43.2, at('inUrl', .4, .55), 20],
+  [44.5, 44.8, at('inKey', .4, .55), 20],
+  [45.6, 46.0, at('bUse', .5, .55), 20],
+  [47.0, 47.5, fixed(1560, 960), 20],
+  [50.2, 50.2, fixed(1200, 1000)],
+  [50.3, 50.9, at('gDraft', .5, .5), 40],
+  [52.6, 53.0, at('cpSel', .3, .55), 30],
+  [53.2, 53.5, at('oLav', .4, .55), 20],
+  [53.9, 54.4, fixed(1250, 1000), 20]
+];
+const CLICKS = [6.15, 6.95, 8.2, 8.36, 16.55, 20.9, 23.25, 27.0, 28.0, 31.3, 32.6, 34.3, 36.2, 42.2, 43.3, 44.9, 46.1, 51.0, 53.05, 53.6];
+const HOLDS = [[10.95, 11.9]];
+const CUR_O = [[5.35, 0], [5.6, 1], [12.4, 1], [12.8, 0], [15.35, 0], [15.6, 1], [24.0, 1], [24.4, 0], [26.1, 0], [26.4, 1], [37.6, 1], [38.0, 0], [41.35, 0], [41.6, 1], [47.2, 1], [47.6, 0], [50.15, 0], [50.4, 1], [54.0, 1], [54.4, 0]];
+
+function curPos(t) {
+  let i = -1;
+  for (let j = 0; j < CUR.length; j++) { if (CUR[j][0] <= t) i = j; else break; }
+  if (i < 0) return CUR[0][2]();
+  const s = CUR[i], to = s[2]();
+  if (t >= s[1] || i === 0 || s[1] === s[0]) return to;
+  const from = CUR[i - 1][2](), p = P(t, s[0], s[1], E.io3);
+  let x = L(from.x, to.x, p), y = L(from.y, to.y, p);
+  if (s[3]) { const dx = to.x - from.x, dy = to.y - from.y, ln = Math.hypot(dx, dy) || 1, a = Math.sin(Math.PI * p) * s[3]; x += -dy / ln * a; y += dx / ln * a; }
+  return { x, y };
+}
+
+/* ===================== rendu ===================== */
+function win(el, tr, o, t, ph) {
+  const f = tr.f, fy = Math.sin(t * .62 + ph) * 4 * f, fx = Math.cos(t * .41 + ph) * 2 * f;
+  tf(el, 'translate3d(' + r2(tr.x + fx) + 'px,' + r2(tr.y + fy) + 'px,0) perspective(2400px) rotateX(' + r2(tr.rx) + 'deg) rotateY(' + r2(tr.ry) + 'deg) scale(' + (Math.round(tr.s * 10000) / 10000) + ')');
+  op(el, o);
+}
+function ddOpen(el, o, p) {
+  op(el, o);
+  if (o > 0) { st(el, 'clipPath', 'inset(0 0 ' + r2((1 - p) * 100) + '% 0)'); tf(el, 'translateY(' + r2((1 - p) * -10) + 'px)'); }
+}
+function lineReveal(spanEl, t, a, d, out0, out1) {
+  const p = P(t, a, a + d, E.o4), q = out0 != null ? P(t, out0, out1, E.io3) : 0;
+  tf(spanEl, 'translateY(' + r2((1 - p) * 112 - q * 40) + '%)');
+  op(spanEl, p * (1 - q));
+}
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const SEP = '<span class="sep">›</span>';
+/* champ de saisie : texte tapé + curseur clignotant pendant la saisie */
+function field(t, box, val, car, s, a, b, f0, f1) {
+  tx(g(val), typed(s, t, a, b));
+  const foc = t >= f0 && t < f1;
+  cls(g(box), 'foc', foc);
+  op(g(car), foc && (t < b || Math.floor(t * 2.4) % 2 === 0) ? 1 : 0);
+  st(g(car), 'display', foc ? '' : 'none');
+}
+function btnTxt(el, t, t0, t1, a, busy, b) { tx(el, t < t0 ? a : t < t1 ? busy : b); }
+const glowSh = v => v > 0 ? '0 0 0 ' + r2(4 * v) + 'px rgba(220,170,94,.3), 0 0 ' + r2(30 * v) + 'px rgba(220,170,94,' + r2(.5 * v) + ')' : '';
+
+function render(t) {
+  RC.clear(); SR = stage.getBoundingClientRect();
+
+  tf(g('blob1'), 'translate(' + r2(420 + 140 * Math.sin(t * .11)) + 'px,' + r2(250 + 90 * Math.cos(t * .085)) + 'px)');
+  tf(g('blob2'), 'translate(' + r2(1560 + 110 * Math.cos(t * .095)) + 'px,' + r2(900 + 70 * Math.sin(t * .12)) + 'px)');
+  const c = CAM(t);
+  tf(world, 'translate(960px,540px) scale(' + (Math.round(c.s * 10000) / 10000) + ') translate(' + r2(-c.x) + 'px,' + r2(-c.y) + 'px)');
+  tx(g('plateN'), 'Pl. ' + String(chIndex(t) + 1).padStart(2, '0') + ' / 07');
+
+  /* ---- ouverture ---- */
+  { const q = P(t, 4.2, 4.8, E.io3);
+    op(g('s1'), 1 - q); tf(g('s1'), 'translateY(' + r2(-q * 60) + 'px)');
+    op(g('steps'), 1 - q); tf(g('steps'), 'translateY(' + r2(q * 40) + 'px)');
+    if (t < 5) {
+      lineReveal(g('s1a'), t, .15, 1.0); lineReveal(g('s1c'), t, .55, .9); lineReveal(g('s1d'), t, .7, .9);
+      ['st1', 'sa1', 'st2', 'sa2', 'st3', 'sa3', 'st4'].forEach((id, i) => { const p = P(t, 1.5 + i * .17, 2.1 + i * .17, E.o3); op(g(id), p); tf(g(id), 'translateY(' + r2((1 - p) * 24) + 'px)'); });
+    } }
+
+  /* ---- explorateur (scène 2) ---- */
+  win(g('exp'), EXP_TR(t), kf(t, EXP_O), t, 0);
+  if (t > 4.5 && t < 13.6) {
+    const s0 = 1 - P(t, 7.15, 7.35), s1 = P(t, 7.2, 7.4) * (1 - P(t, 8.45, 8.6)), s2 = P(t, 8.5, 8.7) * (1 - P(t, 11.9, 12.05)), s3 = P(t, 11.95, 12.15);
+    op(g('L0'), s0); op(g('L1'), s1); op(g('L2'), s2); op(g('L3'), s3);
+    htm(g('crumb'), t < 7.2 ? 'Téléchargements' : t < 8.5 ? 'Téléchargements' + SEP + 'asana-google-agenda' : t < 11.95 ? 'Téléchargements' + SEP + 'asana-google-agenda' + SEP + 'asana-google-agenda' : 'Documents');
+    cls(g('sDl'), 'on', t < 11.95); cls(g('sDoc'), 'on', t >= 11.95);
+    cls(g('sDoc'), 'drop', t >= 11.55 && t < 11.95);
+    op(g('sDocFl'), flash(t, 11.95, 12.8));
+    cls(g('rZip'), 'hl', t >= 6.1 && t < 7.2);
+    ddOpen(g('ctx'), P(t, 6.2, 6.4, E.o3) * (1 - P(t, 6.98, 7.1, E.io2)), P(t, 6.2, 6.45, E.o3));
+    cls(g('ctxX'), 'hl', t >= 6.7);
+    cls(g('rDup'), 'hl', t >= 8.15);
+    { const p = P(t, 7.55, 7.85, E.back); op(g('dupTag'), cl(p * 1.4)); tf(g('dupTag'), 'scale(' + r2(.8 + .2 * p) + ')'); }
+    cls(g('rMan'), 'ok', t >= 8.9);
+    { const p = P(t, 8.95, 9.25, E.back); op(g('manTag'), cl(p * 1.4)); tf(g('manTag'), 'scale(' + r2(.8 + .2 * p) + ')'); }
+    cls(g('rDoc'), 'ok', t >= 12.1);
+    { const p = P(t, 12.2, 12.5, E.back); op(g('docTag'), cl(p * 1.4)); tf(g('docTag'), 'scale(' + r2(.8 + .2 * p) + ')'); }
+  }
+  { const out = 1 - P(t, 13.0, 13.45, E.io2);
+    const p1 = P(t, 9.0, 9.5, E.o3); op(g('trap'), p1 * out); tf(g('trap'), 'translateY(' + r2((1 - p1) * 30) + 'px)');
+    ['tr1', 'tr2', 'tr3'].forEach((id, i) => { const p = P(t, 9.25 + i * .25, 9.65 + i * .25, E.o3); op(g(id), p); tf(g(id), 'translateX(' + r2((1 - p) * 20) + 'px)'); });
+    const p2 = P(t, 12.0, 12.5, E.o3); op(g('why'), p2 * out); tf(g('why'), 'translateY(' + r2((1 - p2) * 30) + 'px)'); }
+
+  /* ---- navigateur ---- */
+  win(g('chr'), CHR_TR(t), kf(t, CHR_O), t, 1.7);
+  tx(g('tabT'), t < 15.0 ? 'Nouvel onglet' : t < 48.6 ? 'Extensions' : 'Google Agenda');
+  { const o = t < 13.95 ? '' : t < 48.6 ? typed('chrome://extensions', t, 13.95, 14.85) : 'calendar.google.com';
+    htm(g('omniT'), o ? esc(o) : '<span class="ph">Rechercher ou saisir une adresse</span>');
+    op(g('omniCaret'), t > 13.5 && t < 15.0 && (t < 14.85 || Math.floor(t * 2.4) % 2 === 0) ? 1 : 0); }
+  op(g('pgNew'), t < 15.0 ? 1 : 0);
+  op(g('pgExt'), t < 15.0 ? 0 : P(t, 15.0, 15.3) * (1 - P(t, 48.6, 48.85)));
+  op(g('pgCal'), P(t, 48.6, 48.9));
+
+  /* extensions : interrupteur, barre, sélection du dossier, carte */
+  { const p = P(t, 16.55, 16.8, E.io3);
+    st(g('devTog'), 'background', mix('#4a443c', '#8fb6f0', p));
+    tf(g('devKnob'), 'translateX(' + r2(30 * p) + 'px)'); st(g('devKnob'), 'background', mix('#cfc4b6', '#ffffff', p));
+    st(g('devTog'), 'boxShadow', glowSh(P(t, 15.9, 16.3) * (1 - P(t, 17.4, 18.4))));
+    st(g('devBar'), 'height', r2(84 * P(t, 16.8, 17.25, E.o4)) + 'px');
+    st(g('bLoad'), 'boxShadow', glowSh(P(t, 19.9, 20.3) * (1 - P(t, 20.9, 21.3))));
+    op(g('bLoadFl'), flash(t, 20.9, 21.5));
+    const po = P(t, 21.05, 21.4, E.o4) * (1 - P(t, 23.3, 23.5, E.io2));
+    op(g('pick'), po); tf(g('pick'), 'translateY(' + r2((1 - P(t, 21.05, 21.4, E.o4)) * 24) + 'px) scale(' + r2(.97 + .03 * P(t, 21.05, 21.4, E.o4)) + ')');
+    tf(g('bPick'), 'scale(' + r2(1 - .06 * bump(t, 23.15, 23.35)) + ')');
+    const cp = P(t, 23.6, 24.05, E.back);
+    op(g('xc'), cl(cp * 1.4)); tf(g('xc'), 'translateY(' + r2((1 - cp) * 30) + 'px)');
+    op(g('xcFl'), flash(t, 23.7, 24.8));
+    const ig = P(t, 24.3, 24.6) * (1 - P(t, 25.6, 26.0));
+    st(g('xcId'), 'boxShadow', ig > 0 ? 'inset 0 0 0 2px rgba(220,170,94,' + r2(.7 * ig) + ')' : '');
+    st(g('xcId'), 'background', ig > 0 ? 'rgba(220,170,94,' + r2(.14 * ig) + ')' : '');
+  }
+  /* menu des extensions, épingle */
+  { const mo = P(t, 27.05, 27.3, E.o3) * (1 - P(t, 28.9, 29.1, E.io2));
+    ddOpen(g('menu'), mo, P(t, 27.05, 27.35, E.o3));
+    cls(g('pinBtn'), 'on', t >= 28.0);
+    const ps = g('pinSvg'); st(ps, 'stroke', t >= 28.0 ? '#e2b46a' : '#cfc4b6'); st(ps, 'fill', t >= 28.0 ? 'rgba(226,180,106,.5)' : 'none');
+    tf(g('pinBtn'), 'scale(' + r2(1 - .12 * bump(t, 27.9, 28.1)) + ')');
+    const pi = P(t, 28.1, 28.45, E.back);
+    op(g('pinIcon'), cl(pi * 1.4)); tf(g('pinIcon'), 'scale(' + r2(.5 + .5 * pi) + ')');
+    op(g('pinIconFl'), Math.max(flash(t, 28.2, 29.2), flash(t, 31.3, 32.0)));
+    st(g('puz'), 'background', t >= 26.95 && t < 29.0 ? 'rgba(255,236,214,.12)' : '');
+  }
+  /* popup */
+  { const oo = P(t, 31.35, 31.7, E.o4), oc = P(t, 48.2, 48.5, E.io2), o = oo * (1 - oc);
+    op(g('xpop'), o); op(g('xdim'), .35 * o);
+    if (o > 0) {
+      tf(g('xpop'), 'translateY(' + r2((1 - oo) * -14) + 'px) scale(' + r2((.94 + .06 * oo) * (1 - .03 * oc)) + ')');
+      btnTxt(g('bG'), t, 32.65, 33.4, 'Connecter', 'Connexion…', 'Déconnecter');
+      tx(g('stG'), t < 33.4 ? 'Non connecté' : 'Connecté · vous@exemple.com'); cls(g('stG'), 'ok', t >= 33.4);
+      st(g('bG'), 'boxShadow', glowSh(P(t, 31.9, 32.3) * (1 - P(t, 32.6, 33.0))));
+      field(t, 'inSec', 'inSecV', 'inSecC', '••••••••••••••••••••••••', 34.5, 35.4, 34.3, 35.6);
+      btnTxt(g('bA'), t, 36.25, 36.9, 'Connecter', 'Connexion…', 'Déconnecter');
+      tx(g('stA'), t < 36.9 ? 'Non connecté' : 'Connecté · vous@exemple.com'); cls(g('stA'), 'ok', t >= 36.9);
+      st(g('bA'), 'boxShadow', glowSh(P(t, 35.5, 35.9) * (1 - P(t, 36.2, 36.6))));
+      st(g('projPh'), 'display', t < 37.2 ? '' : 'none'); st(g('projL'), 'display', t < 37.2 ? 'none' : '');
+      ['pj0', 'pj1', 'pj2', 'pj3'].forEach((id, i) => { const p = P(t, 37.2 + i * .15, 37.6 + i * .15, E.o3); op(g(id), p); tf(g(id), 'translateX(' + r2((1 - p) * 16) + 'px)'); });
+      /* serveur */
+      const so = P(t, 42.25, 42.8, E.io3);
+      const bin = g('srvBin'); st(g('srvB'), 'height', r2(bin.offsetHeight * so) + 'px');
+      tf(g('srvAr'), 'rotate(' + r2(90 * so) + 'deg)');
+      tx(g('srvBadge'), t < 46.9 ? 'non utilisé' : 'actif'); cls(g('srvBadge'), 'on', t >= 46.9);
+      tf(g('srvBadge'), 'scale(' + r2(1 + .12 * bump(t, 46.9, 47.3)) + ')');
+      st(g('srvH'), 'boxShadow', glowSh(P(t, 41.9, 42.1) * (1 - P(t, 42.3, 42.8))));
+      field(t, 'inUrl', 'inUrlV', 'inUrlC', 'https://exemple-sync.exemple.workers.dev', 43.45, 44.4, 43.3, 44.8);
+      field(t, 'inKey', 'inKeyV', 'inKeyC', '••••••••••••••••••••••••', 45.0, 45.45, 44.9, 45.7);
+      btnTxt(g('bUse'), t, 46.15, 46.9, 'Utiliser ce serveur', 'Vérification…', 'Utiliser ce serveur');
+      op(g('bUse'), 1 - P(t, 46.9, 47.05));
+      const ss = P(t, 46.95, 47.3, E.o3); op(g('srvSt'), ss); tf(g('srvSt'), 'translateY(' + r2((1 - ss) * 10) + 'px)');
+      /* défilement : jusqu'en bas de la popup pendant la scène 6 */
+      const inn = g('xpIn'), vis = inn.parentNode.clientHeight, maxS = Math.max(0, inn.offsetHeight - vis);
+      tf(inn, 'translateY(' + r2(-maxS * P(t, 41.3, 42.0, E.io3)) + 'px)');
+    } }
+
+  /* ---- Google Agenda (scène 7) ---- */
+  if (t > 48.5) {
+    const kp = P(t, 49.15, 49.4, E.o3) * (1 - P(t, 50.0, 50.3));
+    op(g('key'), kp); tf(g('key'), 'translateY(' + r2((1 - P(t, 49.15, 49.4, E.o3)) * 20) + 'px)');
+    tf(g('keyK'), 'translateY(' + r2(8 * bump(t, 49.45, 49.7)) + 'px)');
+    st(g('keyK'), 'boxShadow', '0 ' + r2(10 - 8 * bump(t, 49.45, 49.7)) + 'px 0 #191714,0 30px 50px -10px rgba(0,0,0,.8)');
+    const lb = P(t, 49.55, 50.15, E.io2);
+    st(g('loadbar'), 'width', r2(100 * lb) + '%'); op(g('loadbar'), lb > 0 && t < 50.35 ? 1 : 0);
+    op(g('calIn'), 1 - .75 * bump(t, 49.55, 50.25));
+    tf(g('reload'), 'rotate(' + r2(360 * P(t, 49.55, 50.15, E.io2)) + 'deg)');
+    const dr = g('gDraft'), gr = P(t, 51.0, 51.3, E.io2);
+    op(dr, t < 51.0 ? 0 : 1); st(dr, 'clipPath', 'inset(0 0 ' + r2((1 - gr) * 100) + '% 0)');
+    const title = typed('Visite chantier', t, 51.6, 52.15);
+    htm(g('gDraftT'), title ? esc(title) : '<span style="color:#a9bcd9;font-weight:500">(Sans titre)</span>');
+    const oo = P(t, 51.3, 51.6, E.o4), o = oo * (1 - P(t, 54.3, 54.6));
+    op(g('cpop'), o);
+    if (o > 0) {
+      tf(g('cpop'), 'translateY(' + r2((1 - oo) * -16) + 'px) scale(' + r2(.94 + .06 * oo) + ')');
+      htm(g('cpopT'), title ? esc(title) : '<span class="ph">Ajouter un titre</span>');
+      op(g('cpopCaret'), t < 53.05 && (t < 52.15 || Math.floor(t * 2.4) % 2 === 0) ? 1 : 0);
+      const ep = P(t, 52.2, 52.6, E.o4); st(g('cpExt'), 'height', r2(110 * ep) + 'px'); cls(g('cpExt'), 'open', ep >= 1);
+      st(g('cpSel'), 'boxShadow', glowSh(P(t, 52.3, 52.6) * (1 - P(t, 53.0, 53.6))));
+      htm(g('cpSelV'), t >= 53.7 ? 'Cuisine Lavande' : '<span class="phv">Aucun – ne pas créer de tâche</span>');
+      op(g('cpSelFl'), flash(t, 53.7, 54.4));
+      ddOpen(g('cpDd'), P(t, 53.1, 53.35, E.o3) * (1 - P(t, 53.65, 53.78, E.io2)), P(t, 53.1, 53.4, E.o3));
+      cls(g('oLav'), 'hl', t >= 53.45);
+    }
+  }
+
+  /* ---- fin ---- */
+  lineReveal(g('finT'), t, 55.0, .95); lineReveal(g('finS'), t, 55.45, .85); lineReveal(g('finN'), t, 55.9, .85);
+  op(g('scrim'), P(t, 4.6, 5.4) * (1 - P(t, 54.3, 54.9)));
+
+  /* ---- légendes ---- */
+  for (const cp of CAPS) {
+    const vis = t >= cp.tin - .01 && t <= cp.tout + .05;
+    op(cp.el, vis ? 1 : 0);
+    if (!vis) continue;
+    const q = P(t, cp.tout - .45, cp.tout, E.io2);
+    op(cp.label, P(t, cp.tin, cp.tin + .6, E.o2) * (1 - q)); tf(cp.label, 'translateY(' + r2((1 - P(t, cp.tin, cp.tin + .6, E.o3)) * 14 - q * 20) + 'px)');
+    const words = (el, a, b) => {
+      const qq = P(t, b - .4, b, E.io2);
+      op(el, (t >= a - .01 && t <= b + .02) ? 1 - qq : 0); tf(el, 'translateY(' + r2(-qq * 24) + 'px)');
+      el._w.forEach((w, i) => { const p = P(t, a + i * .04, a + i * .04 + .7, E.o4); tf(w, 'translateY(' + r2((1 - p) * 115) + '%)'); });
+    };
+    words(cp.head, cp.tin + .08, cp.tout);
+    cp.subs.forEach(s => words(s.el, s.tin, s.tout));
+  }
+
+  /* ===== curseur (lectures de géométrie après les écritures de mise en page) ===== */
+  RC.clear();
+  const co = kf(t, CUR_O);
+  let cpos = null, rq = null, rp = -1, press = 0;
+  if (co > 0) {
+    cpos = curPos(t);
+    for (const ck of CLICKS) press = Math.max(press, bump(t, ck - .06, ck + .14));
+    for (const h of HOLDS) if (t >= h[0] && t <= h[1]) press = Math.max(press, .7);
+    let rk = 0; for (const ck of CLICKS) if (t >= ck && t - ck < .55) { rp = (t - ck) / .55; rk = ck; }
+    if (rp >= 0) rq = curPos(rk);
+  }
+  const cur = g('cur'), rip = g('rip');
+  if (cpos) {
+    tf(cur, 'translate(' + r2(cpos.x) + 'px,' + r2(cpos.y) + 'px) scale(' + r2(1 - .14 * press) + ')');
+    if (rq) { tf(rip, 'translate(' + r2(rq.x) + 'px,' + r2(rq.y) + 'px) scale(' + r2(.15 + .85 * E.o3(rp)) + ')'); op(rip, (1 - rp) * .85 * co); } else op(rip, 0);
+  } else op(rip, 0);
+  op(cur, co);
+  /* dossier glissé vers Documents */
+  { const gp = P(t, 11.0, 11.15) * (1 - P(t, 11.85, 12.0));
+    if (cpos && gp > 0) { tf(g('ghost'), 'translate(' + r2(cpos.x + 26) + 'px,' + r2(cpos.y + 30) + 'px) scale(' + r2(.9 + .1 * gp) + ')'); op(g('ghost'), gp); } else op(g('ghost'), 0); }
+
+  const fo = FOCUS(t), sx = cpos ? L(fo.x, cpos.x, co * .85) : fo.x, sy = cpos ? L(fo.y, cpos.y, co * .85) : fo.y;
+  tf(g('spot'), 'translate(' + r2(sx) + 'px,' + r2(sy) + 'px)');
+  op(g('spot'), P(t, 0, 1.0, E.o2));
+}
+
+/* ===================== mise à l’échelle ===================== */
+const Q = new URLSearchParams(location.search);
+const CLEAN = Q.has('clean');
+const RM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+if (CLEAN) page.classList.add('clean');
+function layout() {
+  const fw = frame.clientWidth, fh = frame.clientHeight;
+  let k, ox = 0, oy = 0;
+  if (CLEAN) { k = Math.min(fw / 1920, fh / 1080); ox = (fw - 1920 * k) / 2; oy = (fh - 1080 * k) / 2; }
+  else k = fw / 1920;
+  K = k || 1;
+  stage.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + K + ')';
+}
+
+/* ===================== lecture et contrôles ===================== */
+let T = 0, playing = false, last = 0, raf = 0, ended = false, lastCh = -1;
+const bar = $('bar'), fill = $('fill'), thumb = $('thumb'), timeEl = $('time'), chapEl = $('chap'), live = $('live');
+const bPlay = $('bPlay'), bPlayL = $('bPlayL'), replay = $('replay');
+const fmt = s => { s = Math.max(0, Math.floor(s + 1e-6)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function chIndex(t) { let i = 0; for (let j = 0; j < CH.length; j++) if (CH[j].t <= t + 1e-6) i = j; return i; }
+const ticks = $('ticks');
+CH.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'tick'; b.tabIndex = -1; b.style.left = (c.t / DUR * 100) + '%';
+  b.setAttribute('aria-label', 'Aller au chapitre ' + (i + 1) + ' : ' + c.label); b.title = c.label;
+  b.addEventListener('pointerdown', e => { e.stopPropagation(); });
+  b.addEventListener('click', e => { e.stopPropagation(); if (RM) { pause(); seek(c.still); } else seek(c.t); });
+  ticks.appendChild(b);
+});
+function ui() {
+  const pct = T / DUR * 100;
+  fill.style.width = pct + '%'; thumb.style.left = pct + '%';
+  const i = chIndex(T);
+  timeEl.textContent = fmt(T) + ' / ' + fmt(DUR);
+  bar.setAttribute('aria-valuenow', String(Math.round(T * 10) / 10));
+  bar.setAttribute('aria-valuetext', fmt(T) + ', chapitre ' + (i + 1) + ' : ' + CH[i].label);
+  if (i !== lastCh) {
+    chapEl.innerHTML = '<b>' + String(i + 1).padStart(2, '0') + '</b>' + CH[i].label;
+    if (lastCh !== -1 && !CLEAN) live.textContent = 'Chapitre ' + (i + 1) + ' : ' + CH[i].label;
+    lastCh = i;
+  }
+  const mode = ended ? 'replay' : playing ? 'pause' : 'play';
+  if (bPlay._m !== mode) {
+    bPlay._m = mode;
+    $('icPlay').style.display = mode === 'play' ? '' : 'none';
+    $('icPause').style.display = mode === 'pause' ? '' : 'none';
+    $('icReplay').style.display = mode === 'replay' ? '' : 'none';
+    const lbl = mode === 'play' ? 'Lecture' : mode === 'pause' ? 'Pause' : 'Rejouer';
+    bPlay.setAttribute('aria-label', lbl); bPlayL.textContent = lbl;
+  }
+  replay.hidden = !(ended && !CLEAN);
+}
+function seek(t) { T = cl(+t || 0, 0, DUR); ended = T >= DUR - 1e-6; render(T); ui(); }
+function tick(now) {
+  if (!playing) return;
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  T += dt;
+  if (T >= DUR) { T = DUR; playing = false; ended = true; render(T); ui(); return; }
+  render(T); ui();
+  raf = requestAnimationFrame(tick);
+}
+function play() { if (T >= DUR - 1e-6) T = 0; ended = false; playing = true; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); ui(); }
+function pause() { playing = false; cancelAnimationFrame(raf); ui(); }
+function toggle() {
+  if (playing) { pause(); return; }
+  if (RM) { nextCh(); return; }
+  play();
+}
+function nextCh() {
+  const i = chIndex(T);
+  if (RM) { pause(); const j = T < CH[i].still - .05 ? i : Math.min(i + 1, CH.length - 1); seek(CH[j].still); return; }
+  if (i < CH.length - 1) seek(CH[i + 1].t); else seek(DUR);
+}
+function prevCh() {
+  const i = chIndex(T);
+  if (RM) { pause(); seek(CH[Math.max(i - 1, 0)].still); return; }
+  if (T - CH[i].t > 1.2 || i === 0) seek(CH[i].t); else seek(CH[i - 1].t);
+}
+bPlay.addEventListener('click', () => { if (ended) { seek(0); if (RM) seek(CH[0].still); else play(); } else toggle(); });
+replay.addEventListener('click', () => { seek(0); if (RM) seek(CH[0].still); else play(); bPlay.focus(); });
+$('bRestart').addEventListener('click', () => { seek(0); if (RM) seek(CH[0].still); else play(); });
+$('bPrev').addEventListener('click', prevCh);
+$('bNext').addEventListener('click', nextCh);
+let drag = false, wasPlaying = false;
+const seekFromX = x => { const r = bar.getBoundingClientRect(); seek((x - r.left) / r.width * DUR); };
+bar.addEventListener('pointerdown', e => { drag = true; wasPlaying = playing; pause(); try { bar.setPointerCapture(e.pointerId); } catch (_) {} seekFromX(e.clientX); });
+bar.addEventListener('pointermove', e => { if (drag) seekFromX(e.clientX); });
+const endDrag = () => { if (!drag) return; drag = false; if (wasPlaying && T < DUR) play(); };
+bar.addEventListener('pointerup', endDrag); bar.addEventListener('pointercancel', endDrag);
+bar.addEventListener('keydown', e => {
+  if (e.key === 'Home') { e.preventDefault(); seek(0); }
+  else if (e.key === 'End') { e.preventDefault(); seek(DUR); }
+  else if (e.key === 'PageUp') { e.preventDefault(); seek(T + 5); }
+  else if (e.key === 'PageDown') { e.preventDefault(); seek(T - 5); }
+});
+document.addEventListener('keydown', e => {
+  if (CLEAN || e.altKey || e.ctrlKey || e.metaKey) return;
+  const tg = e.target;
+  if (tg && tg.closest && tg.closest('input,textarea,select,[contenteditable="true"]')) return;
+  if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) { if (ended) { seek(0); if (!RM) play(); else seek(CH[0].still); } else toggle(); } }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); nextCh(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); prevCh(); }
+});
+document.addEventListener('keyup', e => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); });
+if (RM) { $('hint').innerHTML = 'Mouvement réduit&nbsp;: images fixes, ← →&nbsp;pour changer de chapitre'; }
+
+window.motion = {
+  duration: DUR,
+  seek: t => { pause(); seek(t); },
+  play: () => play(),
+  pause: () => pause(),
+  chapters: CH.map(c => ({ t: c.t, label: c.label }))
+};
+
+/* ===================== démarrage ===================== */
+layout();
+if (window.ResizeObserver) new ResizeObserver(() => { layout(); render(T); }).observe(frame);
+else window.addEventListener('resize', () => { layout(); render(T); });
+const tq = Q.get('t');
+if (tq !== null && tq !== '' && isFinite(parseFloat(tq))) { seek(parseFloat(tq)); }
+else if (RM) { seek(CH[0].still); }
+else { seek(0); play(); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { layout(); render(T); });
+})();
+</script>

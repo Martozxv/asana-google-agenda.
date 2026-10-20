@@ -7,7 +7,7 @@ Une extension Chrome qui relie **Google Agenda** et **Asana** dans les deux sens
     <img src="docs/apercu.webp" alt="Aperçu : un événement créé dans Google Agenda avec un projet Asana devient une tâche Asana" width="860">
   </a>
   <br>
-  <sub>Aperçu animé. <a href="motion-design/asana-google-agenda.mp4">Voir la vidéo complète (1 min)</a>.</sub>
+  <sub>Aperçu animé. <a href="motion-design/asana-google-agenda.mp4">Voir la vidéo complète (1 min, avec voix off)</a>.</sub>
 </p>
 
 ## Ce que fait l'extension
@@ -55,6 +55,8 @@ flowchart LR
 - **Avec le serveur**, le même moteur tourne sur Cloudflare. Il reçoit les notifications d'Asana et de Google et réagit en quelques secondes, même ordinateur éteint, y compris pour des changements faits depuis un téléphone. Tous vos ordinateurs partagent alors les mêmes liaisons, sans doublon.
 
 ## Installation rapide
+
+En vidéo (1 min, avec voix off) : [motion-design/installation.mp4](motion-design/installation.mp4), version légère : [installation-leger.mp4](motion-design/installation-leger.mp4).
 
 1. Téléchargez ce dépôt et placez le dossier à son emplacement définitif.
 2. Dans `chrome://extensions`, activez le **Mode développeur**, puis cliquez sur **Charger l'extension non empaquetée** et choisissez le dossier.
