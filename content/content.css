@@ -1,10 +1,12 @@
 /* Champs « Projet Asana » injectés dans Google Agenda. */
 
 /* Toute la largeur du conteneur, même si Google l'aligne à droite ou en
-   ligne : rien ne déborde (sinon les libellés sont rognés, « rojet Asana »). */
+   ligne : rien ne déborde (sinon les libellés sont rognés, « rojet Asana »).
+   flex 0 0 auto : dans la fenêtre rapide en colonne (octobre 2026), une base
+   de 100 % prenait toute la hauteur et écrasait le formulaire de Google. */
 .aga-asana-picker {
   box-sizing: border-box;
-  flex: 1 0 100%;
+  flex: 0 0 auto;
   width: 100%;
   max-width: 100%;
   min-width: 0;
