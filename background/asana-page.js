@@ -83,7 +83,11 @@ function setAsanaTaskCalendar(taskGid, calendarId) {
         if (pair.seriesId || occurrenceStartFromId(eventId)) {
           throw new Error('Cet événement est une occurrence d’une série : il ne change pas d’agenda depuis Asana (déplacez toute la série dans Google Agenda).');
         }
-        await googleRequest('POST', `${eventPath(pair.calendarId, eventId)}/move`, { query: { destination: calendarId } });
+        // Invités prévenus selon la même règle que le cycle (sendUpdatesFor).
+        const event = await googleRequest('GET', eventPath(pair.calendarId, eventId));
+        await googleRequest('POST', `${eventPath(pair.calendarId, eventId)}/move`, {
+          query: { destination: calendarId, sendUpdates: await sendUpdatesFor(event, calendarId) },
+        });
         pair.calendarId = calendarId;
       }
       // Colonne « Agenda » présente : mise à la même valeur, pour rester cohérente.

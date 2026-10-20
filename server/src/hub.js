@@ -7,7 +7,7 @@ import { bindHub, chrome, configProblems, resetBudget } from './shim.js';
 import * as engine from '../dist/engine.js';
 import { createOAuthTicket, disconnectServer, finishOAuth, htmlPage, startOAuth } from './oauth.js';
 import {
-  handleAsanaWebhook, handleGoogleNotification, reconcileSubscriptions, rememberPublicOrigin, subscriptionCadence,
+  handleAsanaWebhook, handleGoogleNotification, reconcileSubscriptions, rememberPublicOrigin, sameSecret, subscriptionCadence,
   subscriptionStatus,
 } from './webhooks.js';
 
@@ -22,7 +22,8 @@ const PAUSED_MESSAGE = 'Serveur en pause : un ordinateur synchronise lui-même. 
 
 // Cadences du moteur sur le serveur (voir sync.js) : projets et agendas
 // calmes relus une fois par minute, toutes les 10 minutes quand les
-// notifications instantanées fonctionnent (subscriptionCadence, à chaque passage).
+// notifications instantanées fonctionnent (subscriptionCadence, à chaque passage,
+// qui règle aussi la durée « chaude » d'un projet signalé).
 globalThis.syncSettings = { quietProjectPollMs: 60 * 1000, quietCalendarPollMs: 60 * 1000 };
 
 // État renvoyé à l'extension (copie pour la popup) : jamais les jetons.
@@ -47,7 +48,7 @@ const IMPORT_FLAG_KEYS = ['autoAgendaMyProjects', 'removeEventWhenUnscheduled', 
 const EXPORT_KEYS = [...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', ...IMPORT_FLAG_KEYS, 'appointmentsCalendarId'];
 
 // Actions de simple lecture : permises en pause, sans passage de synchronisation après elles.
-const READ_ONLY_ACTIONS = new Set(['getEventLink', 'getAsanaTaskCalendar', 'getParentTasks', 'getPickerOptions', 'getUnlinkedAppointments']);
+const READ_ONLY_ACTIONS = new Set(['getEventLink', 'getAsanaTaskCalendar', 'getParentTasks', 'getPickerOptions', 'getUnlinkedAppointments', 'asanaViewing']);
 // Signaux d'activité des pages : un passage dans une alarme (avec sa propre
 // limite d'appels), et plusieurs signaux rapprochés n'en font qu'un.
 const ACTIVITY_ACTIONS = new Set(['calendarActivity', 'asanaActivity']);
@@ -73,14 +74,6 @@ async function viewVersion(view) {
   for (const key of LIVE_KEYS) delete stable[key];
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(stable)));
   return [...new Uint8Array(digest).slice(0, 12)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-// Comparaison à durée constante de la clé de l'extension.
-function sameSecret(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
 }
 
 export class SyncHub {
@@ -314,6 +307,10 @@ export class SyncHub {
       if (Array.isArray(state[key])) {
         update[key] = [...new Set([...(current[key] || []), ...state[key].filter((gid) => typeof gid === 'string')])];
       }
+    }
+    // Projet décoché sur cet ordinateur : pas réactivé par l'union avec le serveur.
+    if (update.syncedProjects && Array.isArray(state.excludedProjects)) {
+      update.syncedProjects = update.syncedProjects.filter((gid) => !state.excludedProjects.includes(gid));
     }
     if (current.excludedCalendars === undefined && Array.isArray(state.excludedCalendars)) {
       update.excludedCalendars = state.excludedCalendars.filter((id) => typeof id === 'string');

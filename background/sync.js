@@ -969,15 +969,16 @@ function runSyncCycle() {
 const processedPairVersions = new Map();
 
 // Projets lus à deux vitesses : le projet affiché dans Asana ou actif
-// récemment à chaque passage (5 s en mode rapide), les autres une fois par
-// minute. Chaque projet garde son propre point de reprise (mémoire du service
+// récemment à chaque passage (5 s en mode rapide ; 1 min seulement sur un
+// serveur prévenu par Asana, self.syncSettings.hotProjectMs), les autres une
+// fois par minute. Chaque projet garde son propre point de reprise (mémoire du service
 // worker ; au redémarrage, le point de reprise global sert pour tous).
 const HOT_PROJECT_MS = 10 * 60 * 1000;
 const hotProjectsUntil = new Map();
 const projectPolledAt = new Map();
 
 function markProjectHot(projectGid) {
-  if (projectGid) hotProjectsUntil.set(projectGid, Date.now() + HOT_PROJECT_MS);
+  if (projectGid) hotProjectsUntil.set(projectGid, Date.now() + (self.syncSettings?.hotProjectMs ?? HOT_PROJECT_MS));
 }
 
 // Agendas lus de la même façon : chacun a son point de reprise ; un agenda
@@ -1221,7 +1222,7 @@ async function saveSyncMemo(now) {
 }
 
 async function syncCycle() {
-  const data = await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'lastSyncCycleAt', 'lastFullCheckAt', 'lastOldPairsCheckAt', 'syncedProjects', 'pairs', 'agendaFields', 'taskCalendarChoices', 'seriesLinks', 'removeEventWhenUnscheduled', 'fillActualTime', 'removedPairs']);
+  const data = await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'lastSyncCycleAt', 'lastFullCheckAt', 'lastOldPairsCheckAt', 'syncedProjects', 'pairs', 'agendaFields', 'taskCalendarChoices', 'dueReminders', 'seriesLinks', 'removeEventWhenUnscheduled', 'fillActualTime', 'removedPairs']);
   if (!data.asanaAuth || data.googleConnected !== true) return;
   await loadSyncMemo();
 
@@ -1235,6 +1236,9 @@ async function syncCycle() {
   const agendaFields = data.agendaFields || {};
   // Agendas choisis dans la page Asana pour des tâches encore sans échéance.
   const choices = data.taskCalendarChoices || {};
+  // Tâches terminées : leur choix d'agenda et leur rappel « échéance » sont oubliés.
+  const dueReminders = data.dueReminders || {};
+  const finished = new Set();
   const checkedProjects = new Set(data.syncedProjects || []);
   const fullCheck = !data.lastFullCheckAt || startedAt - data.lastFullCheckAt > SYNC_FULL_CHECK_MS;
   const active = Object.entries(pairs).filter(([, pair]) => !pair.broken);
@@ -1266,10 +1270,13 @@ async function syncCycle() {
     ...active.map(([, pair]) => pair.projectGid),
     ...Object.values(choices).map((choice) => choice.projectGid),
   ].filter(Boolean));
+  // Projets calmes : au plus environ un relu par seconde (limite d'Asana : 150
+  // requêtes par minute sur l'offre gratuite), même avec beaucoup de projets.
+  const quietMs = Math.max(quietProjectPollMs(), projects.size * 1000);
   for (const projectGid of projects) {
     const polledAt = projectPolledAt.get(projectGid);
     const hot = (hotProjectsUntil.get(projectGid) || 0) > startedAt;
-    if (polledAt && !hot && startedAt - polledAt < quietProjectPollMs() - QUIET_POLL_TOLERANCE_MS) continue;
+    if (polledAt && !hot && startedAt - polledAt < quietMs - QUIET_POLL_TOLERANCE_MS) continue;
     if (syncBudgetExhausted()) {
       budgetStop = true;
       break;
@@ -1292,11 +1299,15 @@ async function syncCycle() {
           (checkedProjects.has(projectGid) && (await agendaOptionOfTask(task, agendaFields)).optionGid)
           || (choices[task.gid] && task.due_at))) {
           toCreate.set(task.gid, { projectGid, name: task.name, version: task.modified_at });
+        } else if (task.completed && (choices[task.gid] || dueReminders[task.gid])) {
+          finished.add(task.gid);
         }
       }
     } catch (error) {
       if (!isPermanentError(error)) complete = false;
       await logError('Synchronisation', `Projet Asana ${projectGid} : ${error.message}`);
+      // Asana bloqué : les projets suivants le seraient aussi.
+      if (error.status === 429) break;
     }
   }
 
@@ -1309,15 +1320,20 @@ async function syncCycle() {
     }
     try {
       const task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: TASK_SYNC_FIELDS } });
-      if (!task.completed && !parseGcalId(task.notes) && task.due_at) {
+      if (task.completed) finished.add(taskGid);
+      else if (!parseGcalId(task.notes) && task.due_at) {
         toCreate.set(taskGid, { projectGid: null, name: task.name, version: task.modified_at });
       }
     } catch (error) {
-      if (error.status === 404) {
-        delete choices[taskGid];
-        await chrome.storage.local.set({ taskCalendarChoices: choices });
-      }
+      if (error.status === 404) finished.add(taskGid);
     }
+  }
+  if (finished.size) {
+    for (const taskGid of finished) {
+      delete choices[taskGid];
+      delete dueReminders[taskGid];
+    }
+    await chrome.storage.local.set({ taskCalendarChoices: choices, dueReminders });
   }
 
   // 1 bis. Sous-tâches hors projet (R6), après les projets et avec de la marge

@@ -21,24 +21,6 @@
 
   let session = null;
   let lastClosedSelection = null;
-  const reportedErrors = new Set();
-
-  function extensionAlive() {
-    return Boolean(chrome.runtime?.id);
-  }
-
-  async function send(type, payload = {}) {
-    const response = await chrome.runtime.sendMessage({ type, ...payload });
-    if (!response?.ok) throw new Error(response?.error || 'Erreur inconnue.');
-    return response.result;
-  }
-
-  function reportError(message) {
-    if (reportedErrors.has(message) || !extensionAlive()) return;
-    reportedErrors.add(message);
-    console.warn('[Asana ↔ Google Agenda]', message);
-    send('reportInjectionError', { message }).catch(() => {});
-  }
 
   // --- Repérage des éditeurs ---------------------------------------------
 
@@ -107,18 +89,6 @@
     const text = [...box.children].filter((child) => !child.classList.contains(PICKER_CLASS)).map((child) => child.textContent).join(' ');
     if (S.hiddenEventTypeTexts.some((label) => text.includes(label))) return null;
     return { kind: 'details', root: dialog, key: `details:${eventRef}`, box, title: null, save: null, eventRef };
-  }
-
-  function commonAncestor(a, b) {
-    const ancestors = new Set();
-    for (let node = a; node; node = node.parentElement) ancestors.add(node);
-    for (let node = b; node; node = node.parentElement) if (ancestors.has(node)) return node;
-    return null;
-  }
-
-  function childContaining(ancestor, node) {
-    while (node && node.parentElement !== ancestor) node = node.parentElement;
-    return node;
   }
 
   // Fenêtre rapide : juste avant la rangée « Autres options / Enregistrer ».
@@ -360,17 +330,23 @@
 
   // --- Section, Responsable, Durée estimée, L&M Priorité --------------------
 
-  // Membres et options de priorité par projet (getPickerOptions), gardés pour
-  // la durée de la page. Renvoie la promesse de chargement.
+  // Membres et options de priorité par projet (getPickerOptions), gardés une
+  // minute comme les tâches parentes (les anciens restent affichés pendant la
+  // relecture). Renvoie la promesse de chargement.
   const pickerOptionsCache = new Map();
 
   function loadPickerOptions(projectGid) {
-    if (!pickerOptionsCache.has(projectGid)) {
-      const entry = {};
+    const cached = pickerOptionsCache.get(projectGid);
+    if (!cached || Date.now() - cached.at >= PARENT_TASKS_CACHE_MS) {
+      const entry = { value: cached?.value, at: Infinity };
       entry.promise = send('getPickerOptions', { projectGid }).then((value) => {
-        entry.value = value;
+        Object.assign(entry, { value, at: Date.now() });
       }, (error) => {
-        pickerOptionsCache.delete(projectGid);
+        // Relecture en échec : les anciennes options restent (relues au prochain choix).
+        if (pickerOptionsCache.get(projectGid) === entry) {
+          if (cached) pickerOptionsCache.set(projectGid, cached);
+          else pickerOptionsCache.delete(projectGid);
+        }
         reportError(`Responsables et priorités Asana indisponibles : ${error.message}`);
       }).then(() => { if (session?.projectGid === projectGid) renderFields(); });
       pickerOptionsCache.set(projectGid, entry);
@@ -576,17 +552,22 @@
 
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type !== 'calendarSaveResult' || !sentTokens.has(message.token)) return;
-    const { linked: wasLinked, projectGid } = sentTokens.get(message.token);
+    const { linked: wasLinked, projectGid, onFailure } = sentTokens.get(message.token);
     sentTokens.delete(message.token);
     if (message.ok) rememberProject(projectGid);
     if (message.ok) showToast(`${wasLinked ? 'Tâche mise à jour' : 'Tâche créée'} : ${message.taskName || ''}`, message.taskUrl);
-    else showToast(`Échec : ${message.error || 'erreur inconnue.'}`);
+    else {
+      onFailure?.();
+      showToast(`Échec : ${message.error || 'erreur inconnue.'}`);
+    }
   });
 
-  function sendSave(payload) {
-    sentTokens.set(payload.token, { linked: payload.linked, projectGid: payload.projectGid });
+  // onFailure : appelé si l'envoi échoue ou si le service worker renvoie un échec.
+  function sendSave(payload, onFailure) {
+    sentTokens.set(payload.token, { linked: payload.linked, projectGid: payload.projectGid, onFailure });
     return send('calendarEventSaved', payload).catch((error) => {
       sentTokens.delete(payload.token);
+      onFailure?.();
       showToast(`Échec : ${error.message}`);
       reportError(`Envoi à Asana impossible : ${error.message}`);
       throw error;
@@ -621,6 +602,7 @@
     // Autre projet : la section et la tâche parente choisies n'en font plus partie.
     if (session.projectGid !== before) Object.assign(session, { sectionGid: null, parentGid: null });
     if (session.projectGid) {
+      prepareSave(session);
       loadParentTasks(session.projectGid);
       loadPickerOptions(session.projectGid);
     }
@@ -656,15 +638,18 @@
       alreadySaved: true,
     };
     // Posé avant l'envoi (un choix suivant est comparé à celui-ci : pas de double
-    // envoi), rétabli en cas d'échec.
+    // envoi), rétabli en cas d'échec du dernier envoi.
     const before = { linked: current.linked, fieldsTouched: new Set(current.fieldsTouched) };
     current.linked = { ...current.linked, ...target, projectName: null, parentName: null };
     current.fieldsTouched.clear();
-    sendSave(payload).then(() => {
+    current.lastToken = payload.token;
+    sendSave(payload, () => {
+      if (current.lastToken === payload.token) Object.assign(current, before);
+    }).then(() => {
       if (session !== current) return;
       const select = current.picker?.querySelector('#aga-asana-project');
       if (select) select.title = 'Envoyé : la tâche est créée ou déplacée dans quelques secondes.';
-    }, () => Object.assign(current, before));
+    }, () => {});
   }
 
   // Événement existant : projet et section de sa tâche liée, s'il en a une. La
@@ -697,10 +682,22 @@
       Object.assign(current, { projectGid: link.projectGid, sectionGid: current.linked.sectionGid, parentGid: current.linked.parentGid, asSubtask: Boolean(current.linked.parentGid) });
     }
     if (current.projectGid) {
+      prepareSave(current);
       loadParentTasks(current.projectGid);
       loadPickerOptions(current.projectGid);
     }
     if (current.picker) fillPicker(current.picker.querySelector('#aga-asana-project'), current.projectsState);
+  }
+
+  // Au premier projet choisi (ou présélectionné), le service worker note l'état
+  // actuel (événements existants, ou date de modification de l'événement
+  // ouvert) pour reconnaître ensuite l'enregistrement, même très rapide.
+  // « Aucun » : rien à préparer. Fenêtre de détail : événement déjà enregistré.
+  function prepareSave(current) {
+    if (current.token || current.kind === 'details') return;
+    current.token = crypto.randomUUID();
+    send('prepareCalendarSave', { token: current.token, eventRef: current.eventRef }).catch((error) =>
+      reportError(`Préparation de la tâche Asana impossible : ${error.message}`));
   }
 
   // --- Enregistrement ------------------------------------------------------
@@ -825,15 +822,6 @@
       Object.assign(session, { projectGid, sectionGid, parentGid: parentGid || null, asSubtask, token, fields, fieldsTouched, touched: true });
       loadParentTasks(projectGid);
       loadPickerOptions(projectGid);
-    } else if (editor.kind === 'details') {
-      // Événement déjà enregistré : rien à préparer.
-    } else {
-      // Dès l'ouverture, le service worker note l'état actuel (événements
-      // existants, ou date de modification de l'événement ouvert) pour
-      // reconnaître ensuite l'enregistrement, même très rapide.
-      session.token = crypto.randomUUID();
-      send('prepareCalendarSave', { token: session.token, eventRef: session.eventRef }).catch((error) =>
-        reportError(`Préparation de la tâche Asana impossible : ${error.message}`));
     }
     if (session.eventRef) loadEventLink();
     loadRecentProjects();

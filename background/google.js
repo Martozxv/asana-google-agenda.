@@ -128,7 +128,8 @@ async function googleRequest(method, path, { query, body } = {}) {
     }
     if (!response.ok) {
       const error = new Error(`Google Agenda ${response.status} : ${data?.error?.message || response.statusText}`);
-      error.status = response.status;
+      // Limite de requêtes (parfois un 403) : passagère, jamais prise pour un refus durable.
+      error.status = isGoogleRateLimit(response.status, data) ? 429 : response.status;
       throw error;
     }
     return data;

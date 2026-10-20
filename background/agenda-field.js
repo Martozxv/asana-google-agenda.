@@ -157,11 +157,12 @@ async function syncAgendaOptions(field, storedMapping, desired, persist) {
   }
 }
 
-// Projets où la colonne a été vue ou ajoutée récemment : revérifiés toutes les
-// 30 minutes seulement, même avec beaucoup de projets. Gardé entre deux
+// Projets où la colonne a été vue ou ajoutée : revérifiés une fois par jour
+// seulement (sinon, avec beaucoup de projets, la limite d'appels du serveur
+// couperait toujours la liste au même endroit). Gardé entre deux
 // démarrages du service worker (zone session de Chrome) et, sur le serveur,
 // dans son stockage. Mémoire absente ou illisible : revérification, comme avant.
-const AGENDA_FIELD_RECHECK_MS = 30 * 60 * 1000;
+const AGENDA_FIELD_RECHECK_MS = 24 * 60 * 60 * 1000;
 const AGENDA_FIELD_CHECKS_KEY = 'agendaFieldChecks';
 const agendaFieldConfirmedAt = new Map();
 let savedAgendaFieldChecks = null;

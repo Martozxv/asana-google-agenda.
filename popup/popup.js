@@ -582,6 +582,14 @@ document.getElementById('agenda-pending').addEventListener('click', async (event
   }
 });
 
+// Listes de projets et d'agendas : un envoi à la fois, dans l'ordre des clics
+// (en mode serveur, deux envois parallèles pourraient arriver dans le désordre).
+let listQueue = Promise.resolve();
+
+function sendInOrder(type, payload) {
+  listQueue = listQueue.then(() => send(type, payload)).catch(() => render());
+}
+
 document.getElementById('calendars').addEventListener('change', (event) => {
   const boxes = [...document.querySelectorAll('#calendars input[type="checkbox"]')];
   // Au moins un agenda reste proposé dans Asana.
@@ -590,7 +598,7 @@ document.getElementById('calendars').addEventListener('change', (event) => {
     return;
   }
   const calendarIds = boxes.filter((box) => !box.checked).map((box) => box.value);
-  send('setExcludedCalendars', { calendarIds }).catch(() => render());
+  sendInOrder('setExcludedCalendars', { calendarIds });
 });
 
 document.getElementById('auto-projects').addEventListener('change', (event) => {
@@ -623,7 +631,7 @@ document.getElementById('appointments-calendar').addEventListener('change', asyn
 
 document.getElementById('projects').addEventListener('change', () => {
   const projectGids = [...document.querySelectorAll('#projects input:checked')].map((input) => input.value);
-  send('setSyncedProjects', { projectGids }).catch(() => render());
+  sendInOrder('setSyncedProjects', { projectGids });
 });
 
 function applyChanges(changes, keys) {

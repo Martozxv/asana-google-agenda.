@@ -13,13 +13,13 @@
   "content_scripts": [
     {
       "matches": ["https://calendar.google.com/*"],
-      "js": ["content/selectors.js", "content/content.js"],
+      "js": ["content/common.js", "content/selectors.js", "content/content.js"],
       "css": ["content/content.css"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://app.asana.com/*"],
-      "js": ["content/asana-selectors.js", "content/asana.js"],
+      "js": ["content/common.js", "content/asana-selectors.js", "content/asana.js"],
       "css": ["content/asana.css"],
       "run_at": "document_idle"
     }

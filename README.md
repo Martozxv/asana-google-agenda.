@@ -15,7 +15,7 @@ Une extension Chrome qui relie **Google Agenda** et **Asana** dans les deux sens
 **De Google Agenda vers Asana**
 - Une liste **« Projet Asana »**, avec recherche, apparaît quand vous créez un événement (par défaut : « Aucun – ne pas créer de tâche »). Une fois un projet choisi : **Section**, **Sous-tâche de**, **Responsable**, **Durée estimée** (préremplie avec la durée du rendez-vous) et **L&M Priorité**. Ces champs sont masqués pour Absent du bureau, Besoin de concentration et Emplacement de travail, et suivent le passage à « Autres options ».
 - La tâche est créée avec le titre, le début, l'échéance (= fin de l'événement), l'agenda, la durée et la description de l'événement ; un message « Tâche créée » avec un lien s'affiche dans la page. Une sous-tâche est aussi ajoutée au projet, pour porter ses colonnes.
-- En rouvrant un événement lié : « Tâche liée » avec un lien vers Asana, et un bouton **« Marquer terminée »**.
+- En rouvrant un événement lié : « Tâche liée » avec un lien vers Asana, et, dans la fenêtre de détail (un clic sur l'événement), un bouton **« Marquer terminée »**.
 - Pour un événement déjà lié, la même liste, dans la fenêtre de détail ou la page de modification, **déplace la tâche** vers un autre projet, une autre section ou une autre tâche parente.
 
 **D'Asana vers Google Agenda**

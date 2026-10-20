@@ -16,10 +16,9 @@ const ENGINE_FILES = [
 
 // Fonctions du moteur utilisées par le serveur (server/src/*.js).
 const EXPORTS = [
-  'ASANA_SCOPES', 'asanaRequest', 'asanaTokenRequest', 'disconnectAsana', 'getEventOrNull', 'googleRequest',
-  'logError', 'markAllCalendarsDirty', 'markCalendarDirty', 'markProjectHot', 'markTaskSuspect', 'parseGcalId', 'pkceChallenge',
-  'randomUrlSafeString',
-  'refreshAll', 'refreshCache', 'runSyncCycle', 'saveAsanaTokens', 'sharedActions', 'syncAgendaFields', 'withPairsLock',
+  'ASANA_SCOPES', 'asanaRequest', 'asanaTokenRequest', 'disconnectAsana', 'googleRequest', 'isPermanentError',
+  'logError', 'markAllCalendarsDirty', 'markCalendarDirty', 'markProjectHot', 'markTaskSuspect', 'pkceChallenge',
+  'randomUrlSafeString', 'refreshAll', 'runSyncCycle', 'saveAsanaTokens', 'sharedActions',
 ];
 
 const parts = [

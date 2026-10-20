@@ -32,8 +32,7 @@
 //   chrome.storage.session  calendarSaves { [token]: { since, knownIds, edited, consumed, at } }
 //   chrome.storage.local    pairs         paires tâche ↔ événement (voir sync.js)
 //   chrome.storage.local    seriesLinks   { [id de la série]: { calendarId, projectGid, projectName, workspaceGid, sectionGid?, name, since,
-//                                           createdUntil, checkedAt, pendingDeletion?: { since }, broken?: { at, message } } }
-//                           createdUntil : occurrences commençant avant traitées (ms) ;
+//                                           checkedAt, pendingDeletion?: { since }, broken?: { at, message } } }
 //                           checkedAt : dernier passage terminé ou en échec (ms), null = à faire au prochain cycle ;
 //                           sectionGid : section des tâches des occurrences créées ensuite ;
 //                           taskFields? : responsable, durée, priorité choisis à la création (taskFieldsFrom).
@@ -791,7 +790,6 @@ async function linkSeries(found, project, sectionGid = null, taskFields = {}) {
     ...(Object.keys(taskFields).length ? { taskFields } : {}),
     name: found.event.summary?.trim() || '(Sans titre)',
     since: new Date().toISOString(),
-    createdUntil: null,
     checkedAt: null,
   };
   await saveSeriesLink(found.event.id, link);
@@ -872,8 +870,6 @@ async function extendSeries(seriesId, link, pairs, knownMaster = null) {
   let created = 0;
   for (const instance of instances) {
     if (linked.has(instance.id)) continue;
-    // Toutes les occurrences qui commencent avant celle-ci sont traitées.
-    link.createdUntil = eventStartMs(instance);
     if (syncBudgetExhausted()) {
       // Limite d'appels (serveur) : la suite au passage suivant, à partir de cette occurrence.
       await saveSeriesLink(seriesId, link);
@@ -889,7 +885,6 @@ async function extendSeries(seriesId, link, pairs, knownMaster = null) {
     linked.add(instance.id);
     created++;
   }
-  link.createdUntil = until;
   link.checkedAt = now;
   await saveSeriesLink(seriesId, link);
   return { created, stopped: false };
@@ -915,7 +910,7 @@ async function extendLinkedSeries(pairs) {
       if (result.stopped) return { updates, stopped: true };
     } catch (error) {
       // Nouvel essai dans une heure (projet supprimé, accès retiré, panne…) ;
-      // createdUntil garde ce qui a été fait.
+      // les tâches déjà créées ont leur paire.
       link.checkedAt = Date.now();
       await saveSeriesLink(seriesId, link);
       await logError('Google Agenda → Asana', `Série « ${link.name} » : ${error.message}`);

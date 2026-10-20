@@ -27,7 +27,7 @@
 
 import { chrome } from './shim.js';
 import {
-  asanaRequest, googleRequest, logError, markCalendarDirty, markProjectHot, markTaskSuspect, randomUrlSafeString,
+  asanaRequest, googleRequest, isPermanentError, logError, markCalendarDirty, markProjectHot, markTaskSuspect, randomUrlSafeString,
 } from '../dist/engine.js';
 
 const ORIGIN_KEY = 'server:publicOrigin';
@@ -38,6 +38,7 @@ const RETRIES_KEY = 'server:subscriptionRetries';
 // Relecture des projets et agendas calmes (sync.js, self.syncSettings).
 const NOTIFIED_POLL_MS = 10 * 60 * 1000;
 const FALLBACK_POLL_MS = 60 * 1000;
+const NOTIFIED_HOT_MS = 60 * 1000;
 
 // Asana envoie une pulsation toutes les 8 heures : sans nouvelles depuis 9
 // heures, un webhook est suspect (relecture à la minute, et vérification au
@@ -94,17 +95,12 @@ function own(records, key) {
   return typeof key === 'string' && Object.hasOwn(records, key) ? records[key] : null;
 }
 
-// Comparaison à durée constante (jetons, secrets, signatures).
-function sameSecret(a, b) {
+// Comparaison à durée constante (jetons, secrets, signatures, clé de l'API dans hub.js).
+export function sameSecret(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
-}
-
-// Erreur durable (déjà supprimé, accès refusé…) : réessayer ne servirait à rien.
-function isPermanentError(error) {
-  return [400, 402, 403, 404, 410].includes(error.status);
 }
 
 // Limite d'appels du traitement en cours (shim.js) : on garde la réserve.
@@ -134,14 +130,17 @@ export async function rememberPublicOrigin(storage, url) {
 
 // Les mêmes que le cycle de sync.js : projets cochés, projets des paires
 // actives et des tâches qui attendent une échéance ; agendas des paires actives.
+// Projet coché disparu de la liste des projets Asana (supprimé, accès retiré) :
+// plus d'abonnement (il ne serait jamais vivant).
 async function wantedResources() {
   const data = await chrome.storage.local.get([
-    'asanaAuth', 'asanaBlockedUntil', 'googleConnected', 'syncedProjects', 'pairs', 'taskCalendarChoices',
+    'asanaAuth', 'asanaBlockedUntil', 'googleConnected', 'syncedProjects', 'asanaProjects', 'pairs', 'taskCalendarChoices',
   ]);
   const active = Object.values(data.pairs || {}).filter((pair) => !pair.broken);
   const pairs = data.pairs || {};
+  const known = new Set((data.asanaProjects || []).map((project) => project.gid));
   const projects = [
-    ...(data.syncedProjects || []),
+    ...(data.syncedProjects || []).filter((gid) => !known.size || known.has(gid)),
     ...active.map((pair) => pair.projectGid),
     ...Object.values(data.taskCalendarChoices || {}).map((choice) => choice?.projectGid),
   ];
@@ -210,21 +209,16 @@ export async function subscriptionStatus(storage) {
 }
 
 // Cadences à appliquer (globalThis.syncSettings) : espacées pour un service
-// dont tous les abonnements voulus sont actifs et vivants.
-// Sans notifications, beaucoup de projets : au plus environ un projet relu par
-// seconde (la limite d'Asana est de 150 requêtes par minute sur l'offre
-// gratuite), sinon le serveur serait bloqué par Asana et ne pourrait même plus
-// créer les abonnements qui le soulagent.
-const PROJECT_POLL_SPACING_MS = 1000;
-
+// dont tous les abonnements voulus sont actifs et vivants (le moteur relit de
+// toute façon au plus environ un projet calme par seconde, sync.js). Projet
+// signalé par Asana : relu pendant 1 minute seulement (sinon 10 minutes).
 export async function subscriptionCadence(storage) {
   const { asana, google } = await subscriptionStatus(storage);
-  const unnotifiedProjects = Math.max(0, asana.wanted - asana.live);
+  const notified = asana.live === asana.wanted;
   return {
-    quietProjectPollMs: asana.live === asana.wanted
-      ? NOTIFIED_POLL_MS
-      : Math.max(FALLBACK_POLL_MS, Math.min(NOTIFIED_POLL_MS, unnotifiedProjects * PROJECT_POLL_SPACING_MS)),
+    quietProjectPollMs: notified ? NOTIFIED_POLL_MS : FALLBACK_POLL_MS,
     quietCalendarPollMs: google.live === google.wanted ? NOTIFIED_POLL_MS : FALLBACK_POLL_MS,
+    hotProjectMs: notified ? NOTIFIED_HOT_MS : undefined,
   };
 }
 

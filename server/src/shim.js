@@ -37,10 +37,6 @@ export function resetBudget(limit) {
   state.budget.limit = limit;
 }
 
-export function budgetUsed() {
-  return state.budget.used;
-}
-
 globalThis.syncBudgetLeft = () => state.budget.limit - state.budget.used;
 globalThis.requestSyncContinuation = () => state.onContinuation?.();
 
@@ -149,10 +145,6 @@ export const chrome = {
     async removeCachedAuthToken({ token }) {
       const auth = await state.storage.get(GOOGLE_AUTH_KEY);
       if (auth?.accessToken === token) await state.storage.put(GOOGLE_AUTH_KEY, { ...auth, accessToken: null, expiresAt: 0 });
-    },
-    async clearAllCachedAuthTokens() {},
-    getRedirectURL() {
-      return '';
     },
   },
   runtime: {

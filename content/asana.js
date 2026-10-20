@@ -7,28 +7,9 @@
   const S = ASANA_SELECTORS;
   const ROW_CLASS = 'aga-asana-row';
   const REPORT_DELAY_MS = 3000;
-  const PENDING_REFRESH_MS = 10000;
   const DEFAULT_LABEL_WIDTH = 170;
 
-  let current = null; // { taskGid, row, state, seenAt, refreshTimer }
-  const reportedErrors = new Set();
-
-  function extensionAlive() {
-    return Boolean(chrome.runtime?.id);
-  }
-
-  async function send(type, payload = {}) {
-    const response = await chrome.runtime.sendMessage({ type, ...payload });
-    if (!response?.ok) throw new Error(response?.error || 'Erreur inconnue.');
-    return response.result;
-  }
-
-  function reportError(message) {
-    if (reportedErrors.has(message) || !extensionAlive()) return;
-    reportedErrors.add(message);
-    console.warn('[Asana ↔ Google Agenda]', message);
-    send('reportInjectionError', { message }).catch(() => {});
-  }
+  let current = null; // { taskGid, row, state, seenAt }
 
   // --- Repérage -------------------------------------------------------------
 
@@ -94,18 +75,6 @@
     }
     for (const list of Object.values(found)) list.sort(byDocumentOrder);
     return found;
-  }
-
-  function commonAncestor(a, b) {
-    const ancestors = new Set();
-    for (let node = a; node; node = node.parentElement) ancestors.add(node);
-    for (let node = b; node; node = node.parentElement) if (ancestors.has(node)) return node;
-    return null;
-  }
-
-  function childContaining(ancestor, node) {
-    while (node && node.parentElement !== ancestor) node = node.parentElement;
-    return node;
   }
 
   // Ligne « Échéance » du panneau de tâche : un autre libellé du panneau
@@ -197,21 +166,13 @@
 
   async function loadState() {
     const shown = current;
-    clearTimeout(shown.refreshTimer);
     try {
       shown.state = await send('getAsanaTaskCalendar', { taskGid: shown.taskGid });
     } catch (error) {
       shown.state = null;
       reportError(`Agenda de la tâche Asana indisponible : ${error.message}`);
     }
-    if (current !== shown) return;
-    render();
-    // En attente d'une échéance : l'état est relu tant que la tâche est ouverte.
-    if (shown.state?.pending && !shown.state.completed) {
-      shown.refreshTimer = setTimeout(() => {
-        if (current === shown && extensionAlive()) loadState();
-      }, PENDING_REFRESH_MS);
-    }
+    if (current === shown) render();
   }
 
   async function onCalendarChange(calendarId) {
@@ -247,7 +208,10 @@
     activityTimer = setTimeout(() => {
       activityTimer = null;
       lastActivitySentAt = Date.now();
-      if (extensionAlive()) send('asanaActivity', { projectGid: gidFromUrl(S.projectUrlPatterns) }).catch(() => {});
+      if (!extensionAlive()) return;
+      send('asanaActivity', { projectGid: gidFromUrl(S.projectUrlPatterns) }).catch(() => {});
+      // En attente d'une échéance : l'état est relu après chaque action dans la page.
+      if (current?.state?.pending) loadState();
     }, delay);
   }
 
@@ -263,15 +227,13 @@
     const taskGid = taskGidFromUrl();
     if (!taskGid) {
       if (current) {
-        clearTimeout(current.refreshTimer);
         current.row.remove();
         current = null;
       }
       return;
     }
     if (!current || current.taskGid !== taskGid) {
-      if (current) clearTimeout(current.refreshTimer);
-      current = { taskGid, row: current?.row || buildRow(), state: null, seenAt: Date.now(), refreshTimer: null };
+      current = { taskGid, row: current?.row || buildRow(), state: null, seenAt: Date.now() };
       render();
       loadState();
     }

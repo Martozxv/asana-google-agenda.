@@ -204,12 +204,18 @@ async function getAsanaAccessToken() {
   return refreshAsanaToken();
 }
 
+// Asana bloqué jusqu'à until : status 429 (la boucle des projets s'arrête,
+// sync.js), heure dans TIME_ZONE (le serveur tourne en UTC).
+function asanaBlockedError(until) {
+  const error = new Error(`Limite de requêtes Asana atteinte : reprise après ${new Date(until).toLocaleTimeString('fr-FR', { timeZone: TIME_ZONE })}.`);
+  error.status = 429;
+  return error;
+}
+
 // Renvoie la réponse JSON complète ({ data, next_page, ... }).
 async function asanaFetch(method, path, { query, body } = {}) {
   const { asanaBlockedUntil = 0 } = await chrome.storage.local.get('asanaBlockedUntil');
-  if (Date.now() < asanaBlockedUntil) {
-    throw new Error(`Limite de requêtes Asana : reprise après ${new Date(asanaBlockedUntil).toLocaleTimeString('fr-FR')}.`);
-  }
+  if (Date.now() < asanaBlockedUntil) throw asanaBlockedError(asanaBlockedUntil);
 
   const url = new URL(ASANA_API + path);
   for (const [key, value] of Object.entries(query || {})) {
@@ -261,7 +267,7 @@ async function asanaFetch(method, path, { query, body } = {}) {
       }
       const blockedUntil = Date.now() + retryAfter * 1000;
       await chrome.storage.local.set({ asanaBlockedUntil: blockedUntil });
-      throw new Error(`Limite de requêtes Asana atteinte : reprise après ${new Date(blockedUntil).toLocaleTimeString('fr-FR')}.`);
+      throw asanaBlockedError(blockedUntil);
     }
 
     if (response.status === 204) return null;

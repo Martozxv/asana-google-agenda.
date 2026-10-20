@@ -251,17 +251,14 @@ async function createEventsForTasks(detected, pairs) {
       if (version) examinedTaskVersions.set(taskGid, version);
       if (made) await chrome.storage.local.set({ pairs });
     } catch (error) {
-      if (error.status === 404) {
-        await updatePendingCreations((pending) => {
-          delete pending[taskGid];
-        });
-      } else {
-        await updatePendingCreations((pending) => {
-          pending[taskGid] = pending[taskGid] || { projectGid, name, since: new Date().toISOString() };
-        });
-        if (error.budget) requestSyncContinuation();
-        else await logError('Asana → Google Agenda', `Tâche « ${name || taskGid} » : ${error.message}`);
-      }
+      // Tâche supprimée ou inaccessible, agenda refusé : retenter ne servirait à rien.
+      const permanent = [403, 404, 410].includes(error.status);
+      await updatePendingCreations((pending) => {
+        if (permanent) delete pending[taskGid];
+        else pending[taskGid] = pending[taskGid] || { projectGid, name, since: new Date().toISOString() };
+      });
+      if (error.budget) requestSyncContinuation();
+      else if (error.status !== 404) await logError('Asana → Google Agenda', `Tâche « ${name || taskGid} » : ${error.message}`);
     }
   }
   return updates;

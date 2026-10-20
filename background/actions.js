@@ -140,11 +140,12 @@ const sharedActions = {
 
   // Script injecté dans Google Agenda.
   calendar: {
-    // Modification probable dans Google Agenda : synchronisation sans attendre.
+    // Modification probable dans Google Agenda : synchronisation sans attendre
+    // (mode rapide actif : son passage suivant arrive déjà dans les 5 s).
     calendarActivity: {
       source: 'Synchronisation',
       run: () => {
-        inBackground('Synchronisation', runSyncCycle);
+        if (!fastSyncActive) inBackground('Synchronisation', runSyncCycle);
       },
     },
     // Événement enregistré avec un « Projet Asana », déjà retrouvé par
@@ -205,7 +206,6 @@ const sharedActions = {
       source: 'Google Agenda (page)',
       run: async ({ eventRef }) => {
         if (!isShortString(eventRef, 500)) throw new Error('Événement invalide.');
-        if (typeof eventLinkInfo !== 'function') return { linked: false, projectGid: null, sectionGid: null };
         return eventLinkInfo(eventRef);
       },
     },
@@ -234,7 +234,7 @@ const sharedActions = {
       source: 'Synchronisation',
       run: ({ projectGid }) => {
         if (isGid(projectGid)) markProjectHot(projectGid);
-        inBackground('Synchronisation', runSyncCycle);
+        if (!fastSyncActive) inBackground('Synchronisation', runSyncCycle);
       },
     },
     // Projet affiché dans Asana : relu à chaque passage pendant 10 minutes.
