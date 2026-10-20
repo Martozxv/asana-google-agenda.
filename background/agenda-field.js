@@ -245,8 +245,19 @@ async function syncAgendaWorkspace(workspaceGid, workspaceName, projects, { allo
     });
   }
 
-  const persist = (optionToCalendar) =>
-    saveAgendaField(workspaceGid, { fieldGid: field.gid, workspaceName, optionToCalendar });
+  // Autre champ « Agenda » que celui des liaisons : les options mémorisées des
+  // paires ne se comparent plus (sinon « Agenda vidé » en masse), elles sont
+  // oubliées sans rien écrire, sous le verrou des paires (aucun passage entre-temps).
+  const fieldChanged = Boolean(stored?.fieldGid) && stored.fieldGid !== field.gid;
+  const persist = (optionToCalendar) => withPairsLock(async () => {
+    await saveAgendaField(workspaceGid, { fieldGid: field.gid, workspaceName, optionToCalendar });
+    if (!fieldChanged) return;
+    const { pairs = {} } = await chrome.storage.local.get('pairs');
+    for (const pair of Object.values(pairs)) {
+      if (pair.workspaceGid === workspaceGid && pair.synced) pair.synced.agendaOptionGid = null;
+    }
+    await chrome.storage.local.set({ pairs });
+  });
   const storedMapping = stored?.fieldGid === field.gid ? stored.optionToCalendar || {} : {};
   if (desired) await syncAgendaOptions(field, storedMapping, desired, persist);
   else await persist(storedMapping);

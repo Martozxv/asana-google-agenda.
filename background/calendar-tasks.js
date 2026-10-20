@@ -954,17 +954,24 @@ async function eventLinkInfo(eventRef) {
   const { eventId, calendarRefs } = decodeEventEid(eventRef);
   const { pairs = {}, seriesLinks = {}, asanaProjects = [] } = await chrome.storage.local.get(['pairs', 'seriesLinks', 'asanaProjects']);
   const matches = Object.entries(pairs).filter(([, pair]) => !pair.broken && pair.eventId === eventId);
-  const [taskGid, pair] = matches.find(([, candidate]) => calendarRefs.includes(candidate.calendarId)) || matches[0] || [];
+  let [taskGid, pair] = matches.find(([, candidate]) => calendarRefs.includes(candidate.calendarId)) || matches[0] || [];
   // Occurrence d'une série liée (« <série>_AAAAMMJJ[THHMMSSZ] ») ou événement principal.
   const seriesId = pair?.seriesId || eventId.replace(/_\d{8}(T\d{6}Z)?$/, '');
   const series = [seriesLinks[seriesId], seriesLinks[eventId]].find((link) => link && !link.broken);
-  if (!pair && !series) return unlinked;
+  // Sans paire ni série ici : lié peut-être par asanaTaskId de l'événement
+  // (comme completeLinkedTask), confirmé par la ligne GCAL-ID de la tâche.
+  const byEventOnly = !pair && !series;
+  if (byEventOnly) {
+    const asanaTaskId = (await locateEditedEvent(eventRef))?.event.extendedProperties?.private?.asanaTaskId;
+    if (!isGid(asanaTaskId)) return unlinked;
+    taskGid = asanaTaskId;
+  }
 
-  const source = pair || series;
+  const source = pair || series || {};
   const info = {
     projectGid: source.projectGid || source.parentProjectGid || null,
     sectionGid: source.sectionGid || null,
-    projectName: pair ? null : series.projectName,
+    projectName: pair ? null : series?.projectName ?? null,
     sectionName: null,
     parentGid: pair?.parentGid || null,
     parentName: null,
@@ -974,12 +981,13 @@ async function eventLinkInfo(eventRef) {
   if (taskGid) {
     try {
       const task = await asanaRequest('GET', `/tasks/${taskGid}`, {
-        query: { opt_fields: 'name,completed,parent.gid,parent.name,memberships.project.gid,memberships.project.name,memberships.section.gid,memberships.section.name' },
+        query: { opt_fields: 'name,notes,completed,parent.gid,parent.name,memberships.project.gid,memberships.project.name,memberships.section.gid,memberships.section.name' },
       });
+      if (byEventOnly && parseGcalId(task.notes) !== eventId) return unlinked;
       Object.assign(info, { taskName: task.name || info.taskName, completed: task.completed === true });
       if (task.parent?.gid) Object.assign(info, { parentGid: task.parent.gid, parentName: task.parent.name || null });
       const memberships = (task.memberships || []).filter((membership) => membership.project?.gid);
-      const membership = memberships.find((candidate) => candidate.project.gid === pair.projectGid) || memberships[0];
+      const membership = memberships.find((candidate) => candidate.project.gid === pair?.projectGid) || memberships[0];
       if (membership) {
         Object.assign(info, {
           projectGid: membership.project.gid,
@@ -990,6 +998,7 @@ async function eventLinkInfo(eventRef) {
       }
     } catch (error) {
       // Tâche illisible : projet et section enregistrés avec la liaison.
+      if (byEventOnly) return unlinked;
     }
   }
   const cached = asanaProjects.find((project) => project.gid === info.projectGid);

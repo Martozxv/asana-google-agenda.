@@ -102,6 +102,9 @@
     const hasEdit = [...dialog.querySelectorAll(S.clickable)]
       .some((button) => S.editEventLabels.includes(button.getAttribute('aria-label')));
     if (!hasEdit) return null;
+    // « Absent du bureau », « Besoin de concentration », « Emplacement de travail » : jamais de champs.
+    const text = [...box.children].filter((child) => !child.classList.contains(PICKER_CLASS)).map((child) => child.textContent).join(' ');
+    if (S.hiddenEventTypeTexts.some((label) => text.includes(label))) return null;
     return { kind: 'details', root: dialog, key: `details:${eventRef}`, box, title: null, save: null, eventRef };
   }
 
@@ -212,7 +215,8 @@
       const hours = estimateInput.valueAsNumber;
       onFieldChange('estimate', Number.isFinite(hours) && hours >= 0 && hours <= 10000 ? hours : null, false);
     });
-    estimateInput.addEventListener('change', () => { if (session?.kind === 'details') applyDetailsChoice(); });
+    // Fenêtre de détail : envoyée en quittant le champ, pas à chaque pas de flèche.
+    estimateInput.addEventListener('blur', () => { if (session?.kind === 'details' && session.fieldsTouched.has('estimate')) applyDetailsChoice(); });
     return wrapper;
   }
 
@@ -303,7 +307,7 @@
       options.push(new Option('Aucun – ne pas créer de tâche', ''));
       // Projet de la tâche liée absent de la liste (archivé…) : ajouté pour être affiché.
       const linked = session?.linked;
-      if (linked && !state.projects.some((project) => project.gid === linked.projectGid)) {
+      if (linked?.projectGid && !state.projects.some((project) => project.gid === linked.projectGid)) {
         options.push(new Option(linked.projectName || 'Projet actuel', linked.projectGid));
       }
       const groups = new Map();
@@ -369,7 +373,9 @@
     }
 
     const options = pickerOptionsCache.get(session.projectGid)?.value;
-    for (const name of ['assignee', 'estimate', 'priority']) row(name).hidden = !show || !options;
+    // Occurrence d'une série liée sans tâche propre (taskGid null) : rien à y appliquer.
+    const noTask = session.linked?.taskGid === null;
+    for (const name of ['assignee', 'estimate', 'priority']) row(name).hidden = !show || !options || noTask;
     if (!options) return;
     const { fields, fieldsTouched, linked } = session;
     // Nouvel événement : la personne connectée par défaut.
@@ -418,8 +424,10 @@
     const end = read(S.endTimeInput);
     let match = start && end ? `${start} – ${end}`.match(new RegExp(`^${TIME} – ${TIME}$`, 'i')) : null;
     if (!match) {
+      // Page complète sans champs d'heure : rien (le texte de toute la page n'est pas lu).
+      if (root === document) return null;
       // Une plage sans « : », « h » ni am/pm (« 14 – 15 octobre ») n'est pas une heure.
-      const text = (root === document ? document.body : root).textContent.replace(/\s+/g, ' ');
+      const text = root.textContent.replace(/\s+/g, ' ');
       match = [...text.matchAll(new RegExp(`${TIME} ?[–-] ?${TIME}`, 'gi'))].find((candidate) => /[:h]|[ap]\.?m/i.test(candidate[0]));
     }
     if (!match) return null;
@@ -577,17 +585,18 @@
   // jamais déliée).
   async function applyDetailsChoice() {
     const current = session;
-    if (!current.projectGid || (current.linked && keepsLinkedTarget(current) && !current.fieldsTouched.size)) return;
+    if (!current.projectGid) return;
     // Nouvelle tâche : le responsable par défaut (la personne connectée) d'abord.
     if (!current.linked) await loadPickerOptions(current.projectGid);
-    if (session !== current) return;
+    // Vérifié après l'attente : un choix fait pendant le chargement a pu partir avec un envoi précédent.
+    if (session !== current || (current.linked && keepsLinkedTarget(current) && !current.fieldsTouched.size)) return;
     if (!current.linked) renderFields();
     const target = {
       projectGid: current.projectGid,
       sectionGid: current.sectionGid || null,
       parentGid: current.parentGid || null,
     };
-    sendSave({
+    const payload = {
       token: crypto.randomUUID(),
       ...target,
       ...taskFieldsPayload(current),
@@ -596,13 +605,17 @@
       linked: Boolean(current.linked),
       // Événement déjà enregistré : lu tout de suite, sans attendre Google.
       alreadySaved: true,
-    }).then(() => {
+    };
+    // Posé avant l'envoi (un choix suivant est comparé à celui-ci : pas de double
+    // envoi), rétabli en cas d'échec.
+    const before = { linked: current.linked, fieldsTouched: new Set(current.fieldsTouched) };
+    current.linked = { ...current.linked, ...target, projectName: null, parentName: null };
+    current.fieldsTouched.clear();
+    sendSave(payload).then(() => {
       if (session !== current) return;
-      current.linked = { ...current.linked, ...target, projectName: null, parentName: null };
-      current.fieldsTouched.clear();
       const select = current.picker?.querySelector('#aga-asana-project');
       if (select) select.title = 'Envoyé : la tâche est créée ou déplacée dans quelques secondes.';
-    }).catch(() => {});
+    }, () => Object.assign(current, before));
   }
 
   // Événement existant : projet et section de sa tâche liée, s'il en a une. La
@@ -618,7 +631,8 @@
     }
     if (session !== current) return;
     current.linkChecked = true;
-    if (!link?.linked || !link.projectGid) return;
+    // Lié (même sans projet connu) : jamais traité comme un nouvel événement.
+    if (!link?.linked) return;
     current.linked = {
       projectGid: link.projectGid,
       sectionGid: link.sectionGid || null,
@@ -630,7 +644,7 @@
       taskUrl: link.taskUrl || null,
       completed: link.completed === true,
     };
-    if (!current.touched) {
+    if (!current.touched && link.projectGid) {
       Object.assign(current, { projectGid: link.projectGid, sectionGid: current.linked.sectionGid, parentGid: current.linked.parentGid });
     }
     if (current.projectGid) {
@@ -645,7 +659,7 @@
   // Même projet que la tâche liée, avec la même section ou le projet seul.
   function keepsLinkedTarget({ projectGid, sectionGid, parentGid, linked }) {
     if ((parentGid || null) !== (linked.parentGid || null)) return false;
-    return projectGid === linked.projectGid && (parentGid || !sectionGid || sectionGid === linked.sectionGid);
+    return projectGid === linked.projectGid && (!sectionGid || sectionGid === linked.sectionGid);
   }
 
   function onSave() {

@@ -176,6 +176,8 @@ function timesFromTask(task) {
     const startAt = task.start_at ? toMinuteIso(task.start_at) : null;
     if (startAt && Date.parse(startAt) < Date.parse(end)) return { kind: 'dateTime', start: startAt, end };
     const hours = estimateHoursOf(task);
+    // « Durée estimé » à 0 (événement de durée nulle reporté) : début = fin, pas 1 h.
+    if (customFieldOf(task.custom_fields, DURATION_FIELD_GID)?.number_value === 0) return { kind: 'dateTime', start: end, end };
     return { kind: 'dateTime', start: addMinutesIso(end, hours ? -Math.round(hours * 60) : -60), end };
   }
   if (task.due_on) return { kind: 'date', value: task.due_on };
@@ -492,7 +494,7 @@ async function unscheduleTaskAfterEventDeletion(taskGid, pair) {
   if (task.due_at) body.due_at = null;
   else if (task.due_on) body.due_on = null;
   if (task.start_at) body.start_at = null;
-  if (task.start_on) body.start_on = null;
+  else if (task.start_on) body.start_on = null;
   const { agendaFields = {} } = await chrome.storage.local.get('agendaFields');
   const agendaGid = agendaFields[task.workspace?.gid]?.fieldGid;
   if (agendaGid && (task.custom_fields || []).some((field) => field.gid === agendaGid && field.enum_value)) {
@@ -623,6 +625,12 @@ async function syncPair(taskGid, candidate, pairs, context) {
   // au moment de confirmer (un déplacement est alors encore repéré).
   const awaitingDeletion = pair.pendingDeletion?.side === 'event'
     && Date.now() - pair.pendingDeletion.since < SYNC_DELETION_CONFIRM_MS;
+  // Suppression à confirmer (D3) : recherche dans tous les agendas, puis
+  // écriture et commentaire sans coupure par la limite d'appels du serveur.
+  if (pair.pendingDeletion?.side === 'event' && !awaitingDeletion && typeof self.syncBudgetLeft === 'function') {
+    const { googleCalendars = [] } = await chrome.storage.local.get('googleCalendars');
+    if (self.syncBudgetLeft() < googleCalendars.length + 5) return 0;
+  }
   const located = pair.seriesId
     ? await locateOccurrence(taskGid, pair, listed, pairs, context)
     : await locateEvent(pair, listed, { otherCalendars: !awaitingDeletion });
@@ -688,7 +696,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
   // Événement créé depuis Asana : description complète (D2), son empreinte
   // couvre aussi projet, responsable, durée et priorité.
   const description = pair.origin === 'asana' ? asanaEventDescription(task, pair.projectGid) : eventDescriptionFromTask(task.notes);
-  const notesHash = await hashText(pair.origin === 'asana' ? description : withoutGcalId(task.notes));
+  let notesHash = await hashText(pair.origin === 'asana' ? description : withoutGcalId(task.notes));
   const previous = pair.synced;
   const patch = {};
   if (previous && previous.name !== undefined) {
@@ -738,8 +746,13 @@ async function syncPair(taskGid, candidate, pairs, context) {
   const taskChanged = base === undefined || (legacy
     ? (task.due_at ? `dateTime:${toMinuteIso(task.due_at)}` : taskKey) !== base
     : taskKey !== base);
+  // Durée de l'événement au dernier état commun (minutes) ; paire ancienne : synced.duration.
+  const baseMinutes = legacy ? previous.duration ?? null
+    : base?.startsWith('dateTime:') ? minutesBetween(...base.slice('dateTime:'.length).split('/')) : null;
+  const eventMinutes = eventTimes?.kind === 'dateTime' ? minutesBetween(eventTimes.start, eventTimes.end) : null;
   const eventChanged = base === undefined || (legacy
     ? (eventTimes?.kind === 'dateTime' ? `dateTime:${eventTimes.start}` : eventKey) !== base
+      || (baseMinutes !== null && eventMinutes !== null && eventMinutes !== baseMinutes)
     : eventKey !== base);
   let syncedKey = legacy && !taskChanged && !eventChanged ? base : eventKey;
   let syncedEstimate = estimate;
@@ -754,10 +767,21 @@ async function syncPair(taskGid, candidate, pairs, context) {
       const body = eventTimes.kind === 'dateTime'
         ? taskTimesBody(task, eventTimes.start, eventTimes.end)
         : (task.due_on === eventTimes.value && !task.due_at ? {} : { due_on: eventTimes.value });
-      if (eventTimes.kind === 'dateTime' && customFieldOf(task.custom_fields, DURATION_FIELD_GID)) {
-        const hours = hoursFromMinutes(minutesBetween(eventTimes.start, eventTimes.end));
+      // Passage en « toute la journée » d'une tâche avec start_at : Asana veut
+      // due_at dans la requête qui retire start_at, donc deux requêtes sûres.
+      // shortcut: une coupure entre les deux laisse la tâche sans échéance (l'événement garde sa date), à fusionner si Asana admet { start_at: null, due_on } en une requête.
+      if (eventTimes.kind === 'date' && task.start_at) {
+        await asanaRequest('PUT', `/tasks/${taskGid}`, { body: { start_at: null, due_at: null } });
+        updates++;
+      }
+      // « Durée estimé » seulement si la durée a changé (allonger, raccourcir) :
+      // un événement glissé garde la durée choisie dans Asana.
+      const field = customFieldOf(task.custom_fields, DURATION_FIELD_GID);
+      if (field && eventMinutes !== null && (baseMinutes === null || eventMinutes !== baseMinutes)) {
+        const hours = hoursFromMinutes(eventMinutes);
         if (hours !== estimate) body.custom_fields = { [DURATION_FIELD_GID]: hours };
         syncedEstimate = hours > 0 ? hours : null;
+        field.number_value = hours; // description et empreinte ci-dessous
       }
       if (Object.keys(body).length) {
         await asanaRequest('PUT', `/tasks/${taskGid}`, { body });
@@ -792,6 +816,10 @@ async function syncPair(taskGid, candidate, pairs, context) {
     }
   }
 
+  // Empreinte après les heures : la « Durée estimée » écrite ici ne fait pas
+  // réécrire la description (ni prévenir les invités) au passage suivant.
+  if (pair.origin === 'asana') notesHash = await hashText(asanaEventDescription(task, pair.projectGid));
+
   pair.synced = {
     date: syncedKey,
     agendaOptionGid: agenda.optionGid,
@@ -800,6 +828,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
     notesHash,
     estimate: syncedEstimate,
     colorId,
+    // Paire ancienne : durée gardée pour repérer un allongement (M2).
+    ...(legacy ? { duration: previous.duration } : {}),
   };
   candidate.processed = { task: task.modified_at ?? null, event: event.updated ?? null };
   return updates;
@@ -809,6 +839,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
 // justes. Asana veut due_at dans la requête qui change start_at.
 function taskTimesBody(task, start, end) {
   const same = (value, expected) => Boolean(value) && toMinuteIso(value) === expected;
+  // Durée nulle : Asana refuse start_at = due_at, seule l'échéance est écrite.
+  if (Date.parse(start) >= Date.parse(end)) return !task.start_at && same(task.due_at, end) ? {} : { start_at: null, due_at: end };
   if (same(task.start_at, start) && same(task.due_at, end)) return {};
   return { start_at: start, due_at: end };
 }
