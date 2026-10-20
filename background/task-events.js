@@ -13,7 +13,8 @@
 // choisi dans la liste « Agenda Google » de la page Asana.
 
 const DUE_DATE_REMINDER = 'Ajoutez une échéance avec une heure pour créer l’événement';
-const TASK_CREATE_FIELDS = 'name,notes,html_notes,completed,due_on,due_at,start_at,modified_at,workspace,custom_fields.gid,custom_fields.enum_value.gid,custom_fields.number_value';
+const TASK_CREATE_FIELDS = 'name,notes,html_notes,completed,due_on,due_at,start_at,modified_at,workspace,custom_fields.gid,custom_fields.enum_value.gid,custom_fields.number_value,'
+  + TASK_CONTEXT_FIELDS;
 
 // Version (modified_at) de chaque tâche déjà examinée sans rien à créer : le
 // mode rapide ne la relit pas tant qu'elle ne change pas (mémoire du service worker).
@@ -150,11 +151,12 @@ async function createEventForTask(taskGid, projectGid, pairs) {
     await updatePendingCreations((pending) => {
       pending[taskGid] = { ...(pending[taskGid] || { projectGid, name: task.name, since: new Date().toISOString() }), attempted: true };
     });
-    const description = eventDescriptionFromTask(task.notes, {});
-    // Corps de l'événement : à compléter ici (titre, description, invités… D2).
+    // D2 : titre « <projet> – <tâche> », description complète, couleur selon la priorité.
+    const colorId = priorityColorOf(task);
     const eventBody = {
-      summary: eventTitleForTask(task),
-      ...(description ? { description } : {}),
+      summary: eventTitleForTask(task, { origin: 'asana', projectGid }),
+      description: asanaEventDescription(task, projectGid),
+      ...(colorId ? { colorId } : {}),
       ...newEventTimes(times),
       extendedProperties: { private: { asanaTaskId: task.gid } },
     };
@@ -184,11 +186,17 @@ async function createEventForTask(taskGid, projectGid, pairs) {
     projectGid,
     workspaceGid: task.workspace?.gid ?? null,
     name: task.name,
+    origin: 'asana',
     // Si l'événement retrouvé n'est pas dans l'agenda choisi, le cycle suivant le déplacera.
+    // Nom, description et couleur notés tels qu'écrits : rien n'est réécrit au passage suivant.
     synced: {
       date: timesKey(timesFromEvent(found.event)),
       agendaOptionGid: found.calendarId === calendarId ? optionGid : null,
       estimate: estimateHoursOf(task),
+      name: task.name,
+      completed: false,
+      notesHash: await hashText(asanaEventDescription(task, projectGid)),
+      colorId: priorityColorOf(task),
     },
   };
   return 1;

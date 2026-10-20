@@ -11,6 +11,27 @@ function isGid(value) {
   return typeof value === 'string' && /^\d{1,30}$/.test(value);
 }
 
+// Responsable, « Durée estimé » et « L&M Priorité » choisis dans la page Google
+// Agenda : seules les clés présentes sont gardées (absente = rien à changer).
+// assigneeGid : gid ou null ; estimateHours : nombre ≥ 0 ou null ;
+// priorityOptionGid : gid ou null. Toute autre valeur : message refusé.
+function taskFieldsFrom(message) {
+  const taskFields = {};
+  for (const key of ['assigneeGid', 'priorityOptionGid']) {
+    if (message[key] === undefined) continue;
+    if (message[key] !== null && !isGid(message[key])) throw new Error('Champ de tâche invalide.');
+    taskFields[key] = message[key];
+  }
+  if (message.estimateHours !== undefined) {
+    const hours = message.estimateHours;
+    if (hours !== null && !(typeof hours === 'number' && Number.isFinite(hours) && hours >= 0 && hours <= 10000)) {
+      throw new Error('Durée estimée invalide.');
+    }
+    taskFields.estimateHours = hours;
+  }
+  return taskFields;
+}
+
 function checkTaskGid(taskGid) {
   if (!isGid(taskGid)) throw new Error('Tâche invalide.');
 }
@@ -105,25 +126,45 @@ const sharedActions = {
     // Événement enregistré avec un « Projet Asana », déjà retrouvé par
     // l'extension (mode serveur) : le serveur crée la tâche et la liaison.
     // sectionGid : section choisie ; move : événement déjà lié dont la tâche
-    // change de projet ou de section (jamais supprimée).
+    // change de projet ou de section (jamais supprimée) ; assigneeGid,
+    // estimateHours, priorityOptionGid : voir taskFieldsFrom. Renvoie { taskGid, taskName }.
     createLinkedTaskFromEvent: {
       source: 'Google Agenda → Asana',
-      run: async ({ eventId, calendarId, projectGid, sectionGid = null, parentGid = null, move = false }) => {
+      run: async (message) => {
+        const { eventId, calendarId, projectGid, sectionGid = null, parentGid = null, move = false } = message;
         if (!isShortString(eventId, 1024) || !/^[A-Za-z0-9_]+$/.test(eventId)
           || !isShortString(calendarId, 300) || !isGid(projectGid)
           || (sectionGid !== null && !isGid(sectionGid)) || (parentGid !== null && !isGid(parentGid))) {
           throw new Error('Événement invalide.');
         }
+        const taskFields = taskFieldsFrom(message);
         const { asanaProjects = [] } = await chrome.storage.local.get('asanaProjects');
         const project = asanaProjects.find((candidate) => candidate.gid === projectGid);
         if (!project) throw new Error('projet Asana introuvable : cliquez sur « Actualiser » dans la popup.');
         const event = await getEventOrNull(calendarId, eventId);
         if (!event || event.status === 'cancelled') throw new Error('événement introuvable dans Google Agenda.');
-        await withPairsLock(() => createLinkedTask({ event, calendarId }, project, `event:${eventId}`, {
+        return withPairsLock(() => createLinkedTask({ event, calendarId }, project, `event:${eventId}`, {
           sectionGid,
           parentGid,
           move: move === true,
+          taskFields,
         }));
+      },
+    },
+    // Listes « Responsable » et « L&M Priorité » de la page (lecture seule).
+    getPickerOptions: {
+      source: 'Google Agenda (page)',
+      run: ({ projectGid }) => {
+        if (!isGid(projectGid)) throw new Error('Projet invalide.');
+        return pickerOptions(projectGid);
+      },
+    },
+    // « Marquer terminée » : coche la tâche liée (après vérification GCAL-ID).
+    completeLinkedTask: {
+      source: 'Google Agenda → Asana',
+      run: ({ eventRef }) => {
+        if (!isShortString(eventRef, 500)) throw new Error('Événement invalide.');
+        return completeLinkedTask(eventRef);
       },
     },
     // Liste « Sous-tâche de » : tâches ouvertes de premier niveau du projet.

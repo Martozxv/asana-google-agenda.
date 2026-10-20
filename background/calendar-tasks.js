@@ -35,7 +35,8 @@
 //                                           createdUntil, checkedAt, pendingDeletion?: { since }, broken?: { at, message } } }
 //                           createdUntil : occurrences commençant avant traitées (ms) ;
 //                           checkedAt : dernier passage terminé ou en échec (ms), null = à faire au prochain cycle ;
-//                           sectionGid : section des tâches des occurrences créées ensuite.
+//                           sectionGid : section des tâches des occurrences créées ensuite ;
+//                           taskFields? : responsable, durée, priorité choisis à la création (taskFieldsFrom).
 //   chrome.storage.local    pendingTaskMoves { [taskGid]: { projectGid, sectionGid, fromProjectGid, workspaceGid,
 //                                           eventId, name, since, attempts } } : tâches à déplacer (objet simple)
 
@@ -282,20 +283,40 @@ function eventVideoLink(event) {
     || null;
 }
 
+// Date et heures de l'événement, en toutes lettres, dans le fuseau TIME_ZONE.
+function eventWhenText(event) {
+  const times = timesFromEvent(event);
+  if (!times) return null;
+  const day = (iso, timeZone = TIME_ZONE) => new Intl.DateTimeFormat('fr-CA', { timeZone, dateStyle: 'full' }).format(new Date(iso));
+  if (times.kind === 'date') return `${day(`${times.value}T12:00:00Z`, 'UTC')} (toute la journée)`;
+  const hour = (iso) => new Intl.DateTimeFormat('fr-CA', { timeZone: TIME_ZONE, timeStyle: 'short' }).format(new Date(iso));
+  return day(times.start) === day(times.end)
+    ? `${day(times.start)}, ${hour(times.start)} – ${hour(times.end)}`
+    : `${day(times.start)}, ${hour(times.start)} – ${day(times.end)}, ${hour(times.end)}`;
+}
+
+// En-tête (repris par EVENT_HEADER_LINE, sync.js) : date, lieu, visio, invités,
+// lien vers l'événement ; puis la description et la ligne GCAL-ID.
 function taskNotesFromEvent(event) {
   const header = [];
+  const when = eventWhenText(event);
+  if (when) header.push(`Date : ${when}`);
   if (event.location) header.push(`Lieu : ${event.location}`);
   const videoLink = eventVideoLink(event);
   if (videoLink) header.push(`Visio : ${videoLink}`);
+  const guests = (event.attendees || []).filter((attendee) => !attendee.self && !attendee.resource)
+    .map((attendee) => attendee.displayName || attendee.email).filter(Boolean);
+  if (guests.length) header.push(`Invités : ${guests.join(', ')}`);
+  if (event.htmlLink) header.push(`Événement Google Agenda : ${event.htmlLink}`);
   return [header.join('\n'), htmlToText(event.description || ''), `GCAL-ID: ${event.id}`]
     .filter(Boolean)
     .join('\n\n');
 }
 
-// Colonnes « Agenda » et « Durée estimé » du projet, lues en un seul appel.
-// Renvoie { agenda, duration } : agenda = { fieldGid, optionGid } si le projet
-// porte le champ et que l'agenda a son option ; duration = true si le projet a
-// « Durée estimé » (DURATION_FIELD_GID, fields.js).
+// Colonnes « Agenda », « Durée estimé » et « L&M Priorité » du projet, lues en
+// un seul appel. Renvoie { agenda, duration, priority } : agenda = { fieldGid,
+// optionGid } si le projet porte le champ et que l'agenda a son option ;
+// duration / priority = true si le projet a ce champ (fields.js).
 async function projectFieldsForTask(project, calendarId, taskName) {
   const { agendaFields = {}, excludedCalendars = [] } = await chrome.storage.local.get(['agendaFields', 'excludedCalendars']);
   let fields;
@@ -307,7 +328,7 @@ async function projectFieldsForTask(project, calendarId, taskName) {
   } catch (error) {
     // Colonnes illisibles : la tâche est créée quand même, sans ces valeurs.
     await logError('Google Agenda → Asana', `Tâche « ${taskName} » créée sans « Agenda » ni « Durée estimé » : colonnes du projet « ${project.name} » illisibles (${error.message}).`);
-    return { agenda: null, duration: false };
+    return { agenda: null, duration: false, priority: false };
   }
 
   let agenda = null;
@@ -322,7 +343,11 @@ async function projectFieldsForTask(project, calendarId, taskName) {
       await logError('Google Agenda → Asana', `Tâche « ${taskName} » créée sans valeur « Agenda » : le projet « ${project.name} » n’a pas encore la colonne « Agenda » (cochez-le dans la popup) ou l’agenda n’a pas d’option.`);
     }
   }
-  return { agenda, duration: fields.some((field) => field.gid === DURATION_FIELD_GID) };
+  return {
+    agenda,
+    duration: fields.some((field) => field.gid === DURATION_FIELD_GID),
+    priority: fields.some((field) => field.gid === PRIORITY_FIELD_GID),
+  };
 }
 
 // Tâche ajoutée à une section de son projet. Un échec ne recrée rien : la
@@ -339,32 +364,61 @@ async function addTaskToSection(taskGid, sectionGid, taskName) {
 
 // `fields` déjà calculé (occurrences d'une même série) : le projet n'est pas
 // relu. `sectionGid` : section choisie (la tâche y est ajoutée après sa création).
-async function createTaskFromEvent(event, calendarId, project, fields, sectionGid = null, parentGid = null) {
+// `taskFields` (choix de la page, seulement les clés présentes, voir
+// taskFieldsFrom) : assigneeGid, estimateHours (à défaut la durée de
+// l'événement), priorityOptionGid.
+async function createTaskFromEvent(event, calendarId, project, fields, sectionGid = null, parentGid = null, taskFields = {}) {
   const name = event.summary?.trim() || '(Sans titre)';
   const body = { name, projects: [project.gid], notes: taskNotesFromEvent(event) };
+  if (Object.hasOwn(taskFields, 'assigneeGid')) body.assignee = taskFields.assigneeGid;
   // D1 : start_at = début, due_at = fin ; toute la journée : due_on seulement.
   const times = timesFromEvent(event);
   if (times?.kind === 'dateTime') {
     if (times.start < times.end) body.start_at = times.start;
     body.due_at = times.end;
   } else if (times) body.due_on = times.value;
-  if (parentGid) {
-    // Sous-tâche : seulement sous sa tâche parente (hors de tout projet, donc
-    // sans colonnes « Agenda » ni « Durée estimé », qui appartiennent aux projets).
-    delete body.projects;
-    const task = await asanaRequest('POST', `/tasks/${parentGid}/subtasks`, { body, query: { opt_fields: 'gid,name' } });
-    return { task, agendaOptionGid: null, sectionGid: null, parentGid };
-  }
 
   if (fields === undefined) fields = await projectFieldsForTask(project, calendarId, name);
   const customFields = {};
   if (fields.agenda) customFields[fields.agenda.fieldGid] = fields.agenda.optionGid;
-  // « Durée estimé » en heures, pour un événement avec heure seulement.
-  if (fields.duration && times?.kind === 'dateTime') customFields[DURATION_FIELD_GID] = hoursFromMinutes(minutesBetween(times.start, times.end));
+  // « Durée estimé » en heures : celle choisie, sinon celle d'un événement avec heure.
+  const hours = typeof taskFields.estimateHours === 'number' ? Math.round(taskFields.estimateHours * 100) / 100
+    : times?.kind === 'dateTime' ? hoursFromMinutes(minutesBetween(times.start, times.end)) : null;
+  if (fields.duration && hours !== null) customFields[DURATION_FIELD_GID] = hours;
+  if (fields.priority && taskFields.priorityOptionGid) customFields[PRIORITY_FIELD_GID] = taskFields.priorityOptionGid;
+  const estimate = customFields[DURATION_FIELD_GID] > 0 ? customFields[DURATION_FIELD_GID] : null;
+
+  if (parentGid) {
+    // D5 : sous-tâche créée sous sa tâche parente, puis ajoutée aussi au projet
+    // (colonnes « Agenda », « Durée estimé », « L&M Priorité »). Un échec la
+    // laisse sous sa tâche parente, liée, et il est signalé.
+    delete body.projects;
+    const task = await asanaRequest('POST', `/tasks/${parentGid}/subtasks`, { body, query: { opt_fields: 'gid,name' } });
+    let inProject = false;
+    try {
+      await asanaRequest('POST', `/tasks/${task.gid}/addProject`, {
+        body: { project: project.gid, ...(sectionGid ? { section: sectionGid } : {}) },
+      });
+      inProject = true;
+      if (Object.keys(customFields).length) await asanaRequest('PUT', `/tasks/${task.gid}`, { body: { custom_fields: customFields } });
+    } catch (error) {
+      await logError('Google Agenda → Asana', inProject
+        ? `Sous-tâche « ${name} » ajoutée au projet sans ses colonnes (« Agenda », « Durée estimé », « L&M Priorité ») : ${error.message}`
+        : `Sous-tâche « ${name} » créée sous sa tâche parente mais pas ajoutée au projet « ${project.name} » : ${error.message}`);
+    }
+    return {
+      task,
+      parentGid,
+      inProject,
+      agendaOptionGid: inProject ? fields.agenda?.optionGid ?? null : null,
+      sectionGid: inProject ? sectionGid : null,
+      estimate: inProject ? estimate : null,
+    };
+  }
+
   if (Object.keys(customFields).length) body.custom_fields = customFields;
   const task = await asanaRequest('POST', '/tasks', { body, query: { opt_fields: 'gid,name' } });
   const inSection = sectionGid ? await addTaskToSection(task.gid, sectionGid, name) : false;
-  const estimate = customFields[DURATION_FIELD_GID] > 0 ? customFields[DURATION_FIELD_GID] : null;
   return { task, agendaOptionGid: fields.agenda?.optionGid ?? null, sectionGid: inSection ? sectionGid : null, estimate };
 }
 
@@ -375,9 +429,9 @@ function newPair(event, calendarId, project, created, seriesStart) {
   return {
     eventId: event.id,
     calendarId,
-    // Sous-tâche : hors de tout projet (vérifiée par la vérification complète) ;
-    // le projet de sa tâche parente sert à présélectionner la liste.
-    projectGid: created.parentGid ? null : project.gid,
+    // Sous-tâche : dans le projet de sa tâche parente (D5) ; hors de tout projet
+    // seulement si l'ajout a échoué (vérifiée par la vérification complète).
+    projectGid: created.parentGid && !created.inProject ? null : project.gid,
     ...(created.parentGid ? { parentGid: created.parentGid, parentProjectGid: project.gid } : {}),
     workspaceGid: project.workspaceGid,
     ...(created.sectionGid ? { sectionGid: created.sectionGid } : {}),
@@ -394,15 +448,22 @@ function newPair(event, calendarId, project, created, seriesStart) {
 // paires, sous le verrou des paires (pas d'écriture concurrente avec le cycle
 // de synchronisation). Options : sectionGid (section choisie) ; move
 // (événement existant, page complète) : un événement déjà lié voit sa tâche
-// déplacée au lieu d'être refusé.
-async function createLinkedTask({ event, calendarId }, project, token, { sectionGid = null, move = false, parentGid = null } = {}) {
+// déplacée au lieu d'être refusé ; taskFields (responsable, durée, priorité,
+// voir taskFieldsFrom) : à la création, ou mis à jour sur la tâche déjà liée.
+// Renvoie { taskGid, taskName } (taskGid null pour une série).
+async function createLinkedTask({ event, calendarId }, project, token, { sectionGid = null, move = false, parentGid = null, taskFields = {} } = {}) {
   const title = event.summary?.trim() || '(Sans titre)';
   const link = await existingLink(event, calendarId);
   if (parentGid && (event.recurrence || link?.seriesLink)) {
     throw new Error(`« ${title} » est une série : elle ne peut pas être mise en sous-tâche (choisissez « Aucune » dans « Sous-tâche de »).`);
   }
+  let result = { taskGid: null, taskName: title };
   if (link && move) {
-    await moveLinkedTask(link, event, project, parentGid ? null : sectionGid, parentGid);
+    await moveLinkedTask(link, event, project, sectionGid, parentGid);
+    if (link.taskGid) {
+      result = { taskGid: link.taskGid, taskName: title };
+      if (Object.keys(taskFields).length) result.taskName = await updateLinkedTaskFields(link.taskGid, event.id, taskFields);
+    }
   } else {
     // Sans move, une paire rompue compte aussi : jamais de seconde tâche pour
     // un même événement envoyé deux fois (plusieurs ordinateurs). Avec move,
@@ -416,21 +477,52 @@ async function createLinkedTask({ event, calendarId }, project, token, { section
         : `l’événement « ${title} » est déjà lié à une tâche Asana : aucune nouvelle tâche créée.`);
     }
     if (event.recurrence) {
-      await linkSeries({ event, calendarId }, project, sectionGid);
+      await linkSeries({ event, calendarId }, project, sectionGid, taskFields);
     } else {
       // Une seule occurrence d'une série : début de la série noté (sans bloquer
       // la création s'il est illisible), pour la retrouver si Google la renumérote.
       const master = event.recurringEventId
         ? await getEventOrNull(calendarId, event.recurringEventId).catch(() => null)
         : null;
-      const created = await createTaskFromEvent(event, calendarId, project, parentGid ? null : undefined, parentGid ? null : sectionGid, parentGid);
+      const created = await createTaskFromEvent(event, calendarId, project, undefined, sectionGid, parentGid, taskFields);
       const { pairs = {} } = await chrome.storage.local.get('pairs');
       pairs[created.task.gid] = newPair(event, calendarId, project, created, master && seriesStartOf(master));
       await chrome.storage.local.set({ pairs });
+      result = { taskGid: created.task.gid, taskName: created.task.name || title };
     }
   }
   const record = await getSaveRecord(token);
   await setSaveRecord(token, { ...record, consumed: true });
+  return result;
+}
+
+// Responsable, « Durée estimé » et « L&M Priorité » choisis dans la page pour
+// un événement déjà lié : la tâche est relue (sa ligne GCAL-ID doit désigner
+// l'événement), seules les valeurs différentes sont écrites. Un champ absent
+// de la tâche (projet sans cette colonne) est ignoré ; estimateHours null ne
+// change rien. Renvoie le nom de la tâche.
+async function updateLinkedTaskFields(taskGid, eventId, taskFields) {
+  const task = await asanaRequest('GET', `/tasks/${taskGid}`, {
+    query: { opt_fields: 'name,notes,assignee.gid,custom_fields.gid,custom_fields.enum_value.gid,custom_fields.number_value' },
+  });
+  if (parseGcalId(task.notes) !== eventId) {
+    throw permanentError(`tâche « ${task.name || taskGid} » : sa ligne GCAL-ID ne désigne pas cet événement, elle n’est pas modifiée.`);
+  }
+  const body = {};
+  const customFields = {};
+  if (Object.hasOwn(taskFields, 'assigneeGid') && (task.assignee?.gid ?? null) !== taskFields.assigneeGid) body.assignee = taskFields.assigneeGid;
+  const duration = customFieldOf(task.custom_fields, DURATION_FIELD_GID);
+  if (duration && typeof taskFields.estimateHours === 'number') {
+    const hours = Math.round(taskFields.estimateHours * 100) / 100;
+    if (duration.number_value !== hours) customFields[DURATION_FIELD_GID] = hours;
+  }
+  const priority = customFieldOf(task.custom_fields, PRIORITY_FIELD_GID);
+  if (priority && Object.hasOwn(taskFields, 'priorityOptionGid') && (priority.enum_value?.gid ?? null) !== taskFields.priorityOptionGid) {
+    customFields[PRIORITY_FIELD_GID] = taskFields.priorityOptionGid;
+  }
+  if (Object.keys(customFields).length) body.custom_fields = customFields;
+  if (Object.keys(body).length) await asanaRequest('PUT', `/tasks/${taskGid}`, { body });
+  return task.name || taskGid;
 }
 
 // --- Événement déjà lié : déplacement de la tâche ------------------------------------
@@ -462,12 +554,12 @@ function permanentError(message) {
 // déjà dans ce projet, elle change de section. La tâche est d'abord relue : sa
 // ligne GCAL-ID doit désigner l'événement, et Asana ne déplace pas une tâche
 // d'un espace de travail à l'autre. `fromProjectGid` : projet de la liaison.
-// Renvoie { changed, sectionGid } (section connue après coup).
+// Renvoie { changed, sectionGid, parentGid } (section connue après coup, tâche parente actuelle).
 async function moveTaskTo(taskGid, target, { eventId, fromProjectGid = null, name = '' }) {
   let task;
   try {
     task = await asanaRequest('GET', `/tasks/${taskGid}`, {
-      query: { opt_fields: 'name,notes,workspace.gid,memberships.project.gid,memberships.section.gid' },
+      query: { opt_fields: 'name,notes,workspace.gid,parent.gid,memberships.project.gid,memberships.section.gid' },
     });
   } catch (error) {
     if (error.status === 404) throw permanentError(`tâche « ${name || taskGid} » introuvable dans Asana (supprimée ?) : elle n’est pas déplacée.`);
@@ -505,7 +597,7 @@ async function moveTaskTo(taskGid, target, { eventId, fromProjectGid = null, nam
     }
     changed = true;
   }
-  return { changed, sectionGid: target.sectionGid || current?.section?.gid || null };
+  return { changed, sectionGid: target.sectionGid || current?.section?.gid || null, parentGid: task.parent?.gid ?? null };
 }
 
 // Paire mise à jour après un déplacement ; le projet est relu sans attendre.
@@ -542,57 +634,30 @@ async function moveLinkedTask(link, event, project, sectionGid, parentGid = null
   if (JSON.stringify(pair) !== before) await chrome.storage.local.set({ pairs });
 }
 
-// Tâche parente choisie (ou retirée) pour la tâche liée, jamais supprimée :
-// - autre tâche parente : la tâche devient sa sous-tâche, puis quitte ses
-//   projets (seulement après, « sous-tâche seulement ») ;
-// - sous-tâche remise dans un projet (« Aucune ») : ajoutée au projet, puis
-//   détachée de sa tâche parente.
-// La tâche est d'abord relue : sa ligne GCAL-ID doit désigner l'événement.
+// Tâche parente choisie (ou retirée) pour la tâche liée, jamais supprimée.
+// D5 : sous-tâche ou non, la tâche est d'abord mise dans le projet choisi (et sa
+// section) par moveTaskTo, qui la relit (ligne GCAL-ID, espace de travail) ;
+// sa tâche parente change seulement ensuite. Elle ne quitte plus le projet en
+// devenant sous-tâche.
 async function moveLinkedSubtask(taskGid, pair, pairs, event, project, sectionGid, parentGid) {
-  let task;
-  try {
-    task = await asanaRequest('GET', `/tasks/${taskGid}`, {
-      query: { opt_fields: 'name,notes,workspace.gid,parent.gid,memberships.project.gid' },
-    });
-  } catch (error) {
-    if (error.status === 404) throw permanentError(`tâche « ${pair?.name || taskGid} » introuvable dans Asana (supprimée ?) : elle n’est pas déplacée.`);
-    throw error;
+  if (parentGid === taskGid) throw permanentError(`tâche « ${pair?.name || taskGid} » : elle ne peut pas être sa propre sous-tâche.`);
+  const target = { projectGid: project.gid, sectionGid, workspaceGid: project.workspaceGid };
+  const result = await moveTaskTo(taskGid, target, {
+    eventId: event.id,
+    fromProjectGid: pair?.projectGid ?? pair?.parentProjectGid ?? null,
+    name: pair?.name || event.summary,
+  });
+  if (result.parentGid !== (parentGid || null)) {
+    await asanaRequest('POST', `/tasks/${taskGid}/setParent`, { body: { parent: parentGid || null } });
   }
-  const label = task.name || pair?.name || taskGid;
-  if (parseGcalId(task.notes) !== event.id) {
-    throw permanentError(`tâche « ${label} » : sa ligne GCAL-ID ne désigne pas cet événement, elle n’est pas déplacée.`);
+  if (!pair) return;
+  if (parentGid) Object.assign(pair, { parentGid, parentProjectGid: project.gid });
+  else {
+    delete pair.parentGid;
+    delete pair.parentProjectGid;
   }
-  if (project.workspaceGid && task.workspace?.gid && task.workspace.gid !== project.workspaceGid) {
-    throw permanentError(`tâche « ${label} » : le projet choisi est dans un autre espace de travail. Rien n’a été modifié.`);
-  }
-  const memberProjects = (task.memberships || []).map((membership) => membership.project?.gid).filter(Boolean);
-  if (parentGid) {
-    if (parentGid === taskGid) throw permanentError(`tâche « ${label} » : elle ne peut pas être sa propre sous-tâche.`);
-    if (task.parent?.gid !== parentGid) {
-      await asanaRequest('POST', `/tasks/${taskGid}/setParent`, { body: { parent: parentGid } });
-    }
-    for (const projectGid of memberProjects) {
-      try {
-        await asanaRequest('POST', `/tasks/${taskGid}/removeProject`, { body: { project: projectGid } });
-      } catch (error) {
-        await logError('Google Agenda → Asana', `Tâche « ${label} » mise en sous-tâche mais laissée dans un projet : ${error.message}`);
-      }
-    }
-    if (pair) Object.assign(pair, { projectGid: null, parentGid, parentProjectGid: project.gid, workspaceGid: project.workspaceGid || pair.workspaceGid });
-  } else {
-    if (!memberProjects.includes(project.gid)) {
-      await asanaRequest('POST', `/tasks/${taskGid}/addProject`, {
-        body: { project: project.gid, ...(sectionGid ? { section: sectionGid } : {}) },
-      });
-    }
-    if (task.parent?.gid) await asanaRequest('POST', `/tasks/${taskGid}/setParent`, { body: { parent: null } });
-    if (pair) {
-      delete pair.parentGid;
-      delete pair.parentProjectGid;
-      applyMoveToPair(pair, { projectGid: project.gid, workspaceGid: project.workspaceGid }, sectionGid);
-    }
-  }
-  if (pair) await chrome.storage.local.set({ pairs });
+  applyMoveToPair(pair, target, result.sectionGid);
+  await chrome.storage.local.set({ pairs });
 }
 
 // Tâches ouvertes de premier niveau d'un projet, proposées comme tâches
@@ -714,14 +779,16 @@ async function saveSeriesLink(seriesId, link) {
 // Lien enregistré avant toute tâche : un second enregistrement de la même
 // série est refusé, et si la création s'interrompt (limite d'appels côté
 // serveur, erreur), le cycle suivant termine le travail sans doublon.
-// `sectionGid` : section où vont les tâches de toutes les occurrences.
-async function linkSeries(found, project, sectionGid = null) {
+// `sectionGid` : section où vont les tâches de toutes les occurrences ;
+// `taskFields` : responsable, durée, priorité de ces tâches (taskFieldsFrom).
+async function linkSeries(found, project, sectionGid = null, taskFields = {}) {
   const link = {
     calendarId: found.calendarId,
     projectGid: project.gid,
     projectName: project.name,
     workspaceGid: project.workspaceGid,
     ...(sectionGid ? { sectionGid } : {}),
+    ...(Object.keys(taskFields).length ? { taskFields } : {}),
     name: found.event.summary?.trim() || '(Sans titre)',
     since: new Date().toISOString(),
     createdUntil: null,
@@ -816,7 +883,7 @@ async function extendSeries(seriesId, link, pairs, knownMaster = null) {
     // Mêmes colonnes « Agenda » et « Durée estimé » pour toutes les occurrences : une
     // seule lecture du projet. Section du lien (choisie ou changée depuis Google Agenda).
     if (fields === undefined) fields = await projectFieldsForTask(project, master.calendarId, link.name);
-    const createdTask = await createTaskFromEvent(instance, master.calendarId, project, fields, link.sectionGid || null);
+    const createdTask = await createTaskFromEvent(instance, master.calendarId, project, fields, link.sectionGid || null, null, link.taskFields || {});
     pairs[createdTask.task.gid] = newPair(instance, master.calendarId, project, createdTask, masterStart);
     await chrome.storage.local.set({ pairs });
     linked.add(instance.id);
@@ -866,12 +933,12 @@ const runningCalendarSaves = new Set();
 // { sectionGid, move }). En mode serveur, background.js remplace cette
 // fonction : l'événement est transmis au serveur, seul à enregistrer les
 // liaisons (aucun doublon entre plusieurs ordinateurs) et seul à savoir si
-// l'événement est déjà lié.
+// l'événement est déjà lié. Renvoie { taskGid, taskName } (createLinkedTask).
 let linkFoundEvent = async (found, projectGid, token, options = {}) => {
   const { asanaProjects = [] } = await chrome.storage.local.get('asanaProjects');
   const project = asanaProjects.find((candidate) => candidate.gid === projectGid);
   if (!project) throw new Error('projet Asana introuvable dans le cache : cliquez sur « Actualiser » dans la popup.');
-  await withPairsLock(() => createLinkedTask(found, project, token, options));
+  return withPairsLock(() => createLinkedTask(found, project, token, options));
 };
 
 function setLinkFoundEvent(handler) {
@@ -883,7 +950,7 @@ function setLinkFoundEvent(handler) {
 // Asana ». Lecture seule ; tourne aussi sur le serveur (stockage local et API
 // Asana seulement). La tâche est relue : elle a pu être déplacée dans Asana.
 async function eventLinkInfo(eventRef) {
-  const unlinked = { linked: false, projectGid: null, sectionGid: null };
+  const unlinked = { linked: false, projectGid: null, sectionGid: null, taskGid: null, taskName: null, taskUrl: null, completed: false };
   const { eventId, calendarRefs } = decodeEventEid(eventRef);
   const { pairs = {}, seriesLinks = {}, asanaProjects = [] } = await chrome.storage.local.get(['pairs', 'seriesLinks', 'asanaProjects']);
   const matches = Object.entries(pairs).filter(([, pair]) => !pair.broken && pair.eventId === eventId);
@@ -901,12 +968,15 @@ async function eventLinkInfo(eventRef) {
     sectionName: null,
     parentGid: pair?.parentGid || null,
     parentName: null,
+    taskName: pair?.name || null,
+    completed: false,
   };
   if (taskGid) {
     try {
       const task = await asanaRequest('GET', `/tasks/${taskGid}`, {
-        query: { opt_fields: 'parent.gid,parent.name,memberships.project.gid,memberships.project.name,memberships.section.gid,memberships.section.name' },
+        query: { opt_fields: 'name,completed,parent.gid,parent.name,memberships.project.gid,memberships.project.name,memberships.section.gid,memberships.section.name' },
       });
+      Object.assign(info, { taskName: task.name || info.taskName, completed: task.completed === true });
       if (task.parent?.gid) Object.assign(info, { parentGid: task.parent.gid, parentName: task.parent.name || null });
       const memberships = (task.memberships || []).filter((membership) => membership.project?.gid);
       const membership = memberships.find((candidate) => candidate.project.gid === pair.projectGid) || memberships[0];
@@ -931,10 +1001,77 @@ async function eventLinkInfo(eventRef) {
     sectionName: info.sectionName || cached?.sections?.find((section) => section.gid === info.sectionGid)?.name || null,
     parentGid: info.parentGid,
     parentName: info.parentName,
+    // Tâche liée (null pour une série liée sans tâche propre à cet événement).
+    taskGid: taskGid || null,
+    taskName: taskGid ? info.taskName : null,
+    taskUrl: taskGid ? asanaTaskUrl(taskGid) : null,
+    completed: info.completed,
   };
 }
 
-async function handleCalendarSave({ token, projectGid, sectionGid = null, parentGid = null, eventRef, savedAt, linked = false, alreadySaved = false }) {
+// « Marquer terminée » (fenêtre de détail) : tâche liée retrouvée par les
+// paires, sinon par asanaTaskId de l'événement ; relue, elle n'est cochée que
+// si sa ligne GCAL-ID désigne bien cet événement. Tourne aussi sur le serveur.
+async function completeLinkedTask(eventRef) {
+  const { eventId, calendarRefs } = decodeEventEid(eventRef);
+  const { pairs = {} } = await chrome.storage.local.get('pairs');
+  const matches = Object.entries(pairs).filter(([, pair]) => !pair.broken && pair.eventId === eventId);
+  let [taskGid] = matches.find(([, pair]) => calendarRefs.includes(pair.calendarId)) || matches[0] || [];
+  if (!taskGid) {
+    const asanaTaskId = (await locateEditedEvent(eventRef))?.event.extendedProperties?.private?.asanaTaskId;
+    if (isGid(asanaTaskId)) taskGid = asanaTaskId;
+  }
+  if (!taskGid) throw new Error('aucune tâche Asana liée à cet événement.');
+  const task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: 'name,notes,completed' } });
+  if (parseGcalId(task.notes) !== eventId) {
+    throw new Error(`tâche « ${task.name || taskGid} » : sa ligne GCAL-ID ne désigne pas cet événement, elle n’est pas cochée.`);
+  }
+  if (!task.completed) await asanaRequest('PUT', `/tasks/${taskGid}`, { body: { completed: true } });
+  return { ok: true, taskName: task.name || taskGid };
+}
+
+// Listes « Responsable » et « L&M Priorité » de la page Google Agenda : membres
+// de l'espace du projet et options activées du champ PRIORITY_FIELD_GID, gardés
+// une heure en mémoire (service worker ou serveur). Lecture seule.
+const PICKER_OPTIONS_TTL_MS = 60 * 60 * 1000;
+const pickerOptionsCache = new Map();
+
+async function cachedPickerList(key, load) {
+  const cached = pickerOptionsCache.get(key);
+  if (cached && Date.now() - cached.at < PICKER_OPTIONS_TTL_MS) return cached.value;
+  const value = await load();
+  pickerOptionsCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+async function pickerOptions(projectGid) {
+  const { asanaProjects = [], asanaAccount } = await chrome.storage.local.get(['asanaProjects', 'asanaAccount']);
+  const project = asanaProjects.find((candidate) => candidate.gid === projectGid);
+  if (!project) throw new Error('projet Asana introuvable dans le cache : cliquez sur « Actualiser » dans la popup.');
+  const account = asanaAccount?.gid ? asanaAccount : await asanaRequest('GET', '/users/me', { query: { opt_fields: 'name' } });
+  const members = await cachedPickerList(`members:${project.workspaceGid}`, async () =>
+    (await asanaGetAll('/users', { workspace: project.workspaceGid, opt_fields: 'name' }))
+      .filter((user) => user.name?.trim())
+      .map((user) => ({ gid: user.gid, name: user.name.trim() }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr')));
+  const priorityOptions = await cachedPickerList('priority', async () => {
+    const field = await asanaRequest('GET', `/custom_fields/${PRIORITY_FIELD_GID}`, {
+      query: { opt_fields: 'enum_options.name,enum_options.color,enum_options.enabled' },
+    });
+    return (field.enum_options || []).filter((option) => option.enabled !== false)
+      .map((option) => ({ gid: option.gid, name: option.name, color: option.color || null }));
+  });
+  return { me: { gid: account.gid, name: account.name || '' }, members, priorityOptions };
+}
+
+// Résultat de l'enregistrement renvoyé à l'onglet Google Agenda d'origine
+// (extension seulement ; onglet fermé : sans erreur).
+function sendCalendarSaveResult(tabId, message) {
+  if (typeof tabId !== 'number' || typeof chrome.tabs?.sendMessage !== 'function') return;
+  Promise.resolve(chrome.tabs.sendMessage(tabId, { type: 'calendarSaveResult', ...message })).catch(() => {});
+}
+
+async function handleCalendarSave({ token, projectGid, sectionGid = null, parentGid = null, taskFields = {}, eventRef, savedAt, linked = false, alreadySaved = false, tabId = null }) {
   if (runningCalendarSaves.has(token)) return;
   runningCalendarSaves.add(token);
   try {
@@ -955,8 +1092,13 @@ async function handleCalendarSave({ token, projectGid, sectionGid = null, parent
     else if (alreadySaved || await isLinkedForSave(eventRef, linked)) found = await currentEditedEvent(eventRef, record);
     else found = await findEditedEvent(eventRef, record);
     // Événement existant (page complète) : le lier, ou déplacer sa tâche s'il l'est déjà.
-    await linkFoundEvent(found, projectGid, token, { sectionGid, move: Boolean(eventRef), parentGid });
+    const result = await linkFoundEvent(found, projectGid, token, { sectionGid, move: Boolean(eventRef), parentGid, taskFields });
+    const taskGid = result?.taskGid || null;
+    sendCalendarSaveResult(tabId, {
+      token, ok: true, taskGid, taskName: result?.taskName || null, taskUrl: taskGid ? asanaTaskUrl(taskGid) : null, error: null,
+    });
   } catch (error) {
+    sendCalendarSaveResult(tabId, { token, ok: false, taskGid: null, taskName: null, taskUrl: null, error: error.message });
     await logError('Google Agenda → Asana', `Projet Asana : ${error.message}`);
   } finally {
     runningCalendarSaves.delete(token);

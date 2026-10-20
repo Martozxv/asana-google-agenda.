@@ -46,12 +46,13 @@ function configProblems() {
 
 // Création de la tâche après détection dans Google Agenda : confiée au serveur
 // en mode serveur (seul à enregistrer les liaisons).
-// options : { sectionGid } (section choisie) et { move } (événement déjà lié :
-// la tâche change de projet ou de section, sans jamais être supprimée).
+// options : { sectionGid } (section choisie), { move } (événement déjà lié :
+// la tâche change de projet ou de section, sans jamais être supprimée) et
+// { taskFields } (responsable, durée, priorité). Renvoie { taskGid, taskName }.
 const createLinkedTaskLocally = linkFoundEvent;
 setLinkFoundEvent(async (found, projectGid, token, options = {}) => {
   if (!serverModeActive) return createLinkedTaskLocally(found, projectGid, token, options);
-  await forwardAction('calendar', {
+  const result = await forwardAction('calendar', {
     type: 'createLinkedTaskFromEvent',
     eventId: found.event.id,
     calendarId: found.calendarId,
@@ -59,9 +60,11 @@ setLinkFoundEvent(async (found, projectGid, token, options = {}) => {
     ...(options.sectionGid ? { sectionGid: options.sectionGid } : {}),
     ...(options.parentGid ? { parentGid: options.parentGid } : {}),
     ...(options.move ? { move: true } : {}),
+    ...options.taskFields,
   });
   const record = await getSaveRecord(token);
   await setSaveRecord(token, { ...record, consumed: true });
+  return result;
 });
 
 function updateFastSync(userActive) {
@@ -215,16 +218,22 @@ const localActions = {
     },
     calendarEventSaved: {
       source: 'Google Agenda → Asana',
-      run: ({ token, projectGid, sectionGid = null, parentGid = null, eventRef, savedAt, linked, alreadySaved }) => {
+      run: (message, sender) => {
+        const { token, projectGid, sectionGid = null, parentGid = null, eventRef, savedAt, linked, alreadySaved } = message;
         if (!isShortString(token, 100) || !isGid(projectGid) || typeof savedAt !== 'number'
           || (sectionGid !== null && !isGid(sectionGid)) || (parentGid !== null && !isGid(parentGid))
           || (eventRef !== null && !isShortString(eventRef, 500))) {
           throw new Error('Message d’enregistrement invalide.');
         }
-        // Sans attendre : la page n'a pas à patienter (ses erreurs vont au journal).
+        const taskFields = taskFieldsFrom(message);
+        // Sans attendre : la page n'a pas à patienter ; le résultat lui est
+        // renvoyé (message calendarSaveResult) et ses erreurs vont au journal.
         // linked : la page a vu l'événement déjà lié (getEventLink), ce qui
         // permet de déplacer la tâche sans attendre la confirmation de Google.
-        handleCalendarSave({ token, projectGid, sectionGid, parentGid, eventRef, savedAt, linked: linked === true, alreadySaved: alreadySaved === true && Boolean(eventRef) });
+        handleCalendarSave({
+          token, projectGid, sectionGid, parentGid, taskFields, eventRef, savedAt,
+          linked: linked === true, alreadySaved: alreadySaved === true && Boolean(eventRef), tabId: sender?.tab?.id ?? null,
+        });
       },
     },
     reportInjectionError: {
@@ -262,7 +271,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const remote = action === shared[message.type];
 
   loadServerMode()
-    .then((serverMode) => (remote && serverMode ? forwardAction(scope, message) : action.run(message)))
+    .then((serverMode) => (remote && serverMode ? forwardAction(scope, message) : action.run(message, sender)))
     .then(
       (result) => sendResponse({ ok: true, result }),
       async (error) => {

@@ -28,11 +28,14 @@
 // Stockage (chrome.storage.local) :
 //   pairs { [taskGid]: { eventId, calendarId, projectGid, workspaceGid, name,
 //                        sectionGid? (section choisie depuis Google Agenda),
-//                        synced: { date, agendaOptionGid, name, completed, notesHash, estimate } | null,
+//                        parentGid?, parentProjectGid? (sous-tâche créée ou déplacée depuis Google Agenda),
+//                        origin? ('asana' : événement créé depuis Asana, titre et description D2),
+//                        synced: { date, agendaOptionGid, name, completed, notesHash, estimate, colorId } | null,
 //                        (dernier état commun ; name/completed/notesHash absents = à mémoriser ;
 //                        date : timesKey, « dateTime:<début>/<fin> » ou « date:<jour> » (ancienne
 //                        forme « dateTime:<début> » : paire d'avant la 1.9) ;
-//                        estimate : « Durée estimé » de la tâche en heures, null si vide, absent = inconnu)
+//                        estimate : « Durée estimé » de la tâche en heures, null si vide, absent = inconnu ;
+//                        colorId : couleur posée selon « L&M Priorité », null si aucune)
 //                        seriesId?, originalStart? (occurrence : série et début d'origine),
 //                        pendingDeletion?: { side, since }, broken?: { side, at, message } } }
 //   seriesLinks       séries liées (voir calendar-tasks.js)
@@ -54,7 +57,7 @@ const SYNC_FULL_CHECK_MS = 30 * 60 * 1000;
 const SYNC_DELETION_CONFIRM_MS = 2 * 60 * 1000;
 // Champs personnalisés : « Agenda » (choix) et « Durée estimé » (nombre, fields.js).
 const TASK_SYNC_FIELDS = 'name,notes,completed,due_on,due_at,start_at,modified_at,workspace,memberships.project.gid,'
-  + 'custom_fields.gid,custom_fields.enum_value.gid,custom_fields.number_value';
+  + `custom_fields.gid,custom_fields.enum_value.gid,custom_fields.number_value,${TASK_CONTEXT_FIELDS}`;
 
 // Erreur durable (projet supprimé, accès retiré…) : réessayer au passage
 // suivant ne servirait à rien, elle ne doit pas bloquer le point de reprise.
@@ -84,23 +87,56 @@ function parseGcalId(notes) {
 
 const COMPLETED_PREFIX = '✓ ';
 
-function eventTitleForTask(task) {
-  return task.completed ? `${COMPLETED_PREFIX}${task.name}` : task.name;
+// Événement créé depuis Asana (pair.origin === 'asana', D2) : « <projet> – <tâche> »,
+// ou « <projet> – <tâche parente> › <sous-tâche> ».
+function eventTitleForTask(task, pair = null) {
+  let name = task.name;
+  if (pair?.origin === 'asana') {
+    const { project, parent } = asanaContextOf(task, pair.projectGid);
+    if (parent) name = `${parent.name} › ${name}`;
+    if (project) name = `${project} – ${name}`;
+  }
+  return task.completed ? `${COMPLETED_PREFIX}${name}` : name;
+}
+
+// Projet de la tâche (celui de la paire de préférence), sinon de sa tâche parente.
+function asanaContextOf(task, projectGid) {
+  const projectOf = (item) => {
+    const memberships = (item?.memberships || []).filter((membership) => membership.project?.name);
+    return (memberships.find((membership) => membership.project.gid === projectGid) || memberships[0])?.project.name || null;
+  };
+  return { project: projectOf(task) || projectOf(task.parent), parent: task.parent?.gid && task.parent.name ? task.parent : null };
+}
+
+// Description d'un événement créé depuis Asana (D2) : lien, projet, tâche
+// parente, responsable, durée, priorité, puis les notes sans la ligne GCAL-ID.
+function asanaEventDescription(task, projectGid) {
+  const { project, parent } = asanaContextOf(task, projectGid);
+  const estimate = estimateHoursOf(task);
+  const priority = priorityNameOf(task);
+  const header = [
+    `Ouvrir dans Asana : ${asanaTaskUrl(task.gid)}`,
+    project && `Projet : ${project}`,
+    parent && `Tâche parente : ${parent.name} — ${asanaTaskUrl(parent.gid)}`,
+    task.assignee?.name && `Responsable : ${task.assignee.name}`,
+    estimate && `Durée estimée : ${String(estimate).replace('.', ',')} h`,
+    priority && `Priorité : ${priority}`,
+  ].filter(Boolean).join('\n');
+  return [header, withoutGcalId(task.notes)].filter(Boolean).join('\n\n');
 }
 
 function withoutGcalId(notes) {
   return (notes || '').replace(/[ \t]*GCAL-ID:\s*[A-Za-z0-9_]+[ \t]*/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// Description de l'événement : celle de la tâche sans la ligne GCAL-ID, ni les
-// lignes « Lieu » et « Visio » ajoutées depuis Google Agenda qui reprennent des
-// champs que l'événement a déjà.
-function eventDescriptionFromTask(notes, event) {
+// Description de l'événement : celle de la tâche sans la ligne GCAL-ID, ni
+// l'en-tête ajouté depuis Google Agenda (taskNotesFromEvent : date, lieu,
+// visio, invités, lien), qui reprend des champs que l'événement a déjà.
+const EVENT_HEADER_LINE = /^(Date|Lieu|Visio|Invités|Événement Google Agenda) : /;
+
+function eventDescriptionFromTask(notes) {
   const lines = withoutGcalId(notes).split('\n');
-  const location = event.location ? `Lieu : ${event.location}` : null;
-  const videoLink = eventVideoLink(event);
-  const video = videoLink ? `Visio : ${videoLink}` : null;
-  while (lines.length && (lines[0] === location || lines[0] === video)) lines.shift();
+  while (lines.length && EVENT_HEADER_LINE.test(lines[0])) lines.shift();
   return lines.join('\n').trim();
 }
 
@@ -649,25 +685,31 @@ async function syncPair(taskGid, candidate, pairs, context) {
   // quand ils ont changé dans Asana depuis le dernier passage. Sans état
   // mémorisé (paire existante avant cette version), ils sont d'abord mémorisés
   // sans rien modifier.
-  const notesHash = await hashText(withoutGcalId(task.notes));
+  // Événement créé depuis Asana : description complète (D2), son empreinte
+  // couvre aussi projet, responsable, durée et priorité.
+  const description = pair.origin === 'asana' ? asanaEventDescription(task, pair.projectGid) : eventDescriptionFromTask(task.notes);
+  const notesHash = await hashText(pair.origin === 'asana' ? description : withoutGcalId(task.notes));
   const previous = pair.synced;
+  const patch = {};
   if (previous && previous.name !== undefined) {
-    const patch = {};
-    const title = eventTitleForTask(task);
+    const title = eventTitleForTask(task, pair);
     if ((task.name !== previous.name || Boolean(task.completed) !== previous.completed) && event.summary !== title) {
       patch.summary = title;
     }
-    if (notesHash !== previous.notesHash) {
-      const description = eventDescriptionFromTask(task.notes, event);
-      if ((event.description || '') !== description) patch.description = description;
-    }
-    if (Object.keys(patch).length) {
-      event = await googleRequest('PATCH', eventPath(calendarId, event.id), {
-        query: { sendUpdates: await sendUpdatesFor(event, calendarId) },
-        body: patch,
-      });
-      updates++;
-    }
+    if (notesHash !== previous.notesHash && (event.description || '') !== description) patch.description = description;
+  }
+  // Couleur selon « L&M Priorité » ; priorité vidée : seule la couleur posée
+  // ici est retirée (jamais une couleur choisie dans Google).
+  const colorId = priorityColorOf(task);
+  if (colorId && event.colorId !== colorId) patch.colorId = colorId;
+  else if (!colorId && previous?.colorId && event.colorId === previous.colorId) patch.colorId = null;
+  if (Object.keys(patch).length) {
+    event = await googleRequest('PATCH', eventPath(calendarId, event.id), {
+      // Couleur seule : propre à cet agenda, aucun avis aux invités.
+      query: { sendUpdates: Object.keys(patch).every((name) => name === 'colorId') ? 'none' : await sendUpdatesFor(event, calendarId) },
+      body: patch,
+    });
+    updates++;
   }
 
   // Heures (D1) : le côté qui a changé depuis le dernier état commun l'emporte ;
@@ -757,6 +799,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
     completed: Boolean(task.completed),
     notesHash,
     estimate: syncedEstimate,
+    colorId,
   };
   candidate.processed = { task: task.modified_at ?? null, event: event.updated ?? null };
   return updates;

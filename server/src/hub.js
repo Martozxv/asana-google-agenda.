@@ -45,7 +45,7 @@ const IMPORT_LIST_KEYS = ['syncedProjects', 'excludedProjects'];
 const EXPORT_KEYS = [...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled'];
 
 // Actions de simple lecture : permises en pause, sans passage de synchronisation après elles.
-const READ_ONLY_ACTIONS = new Set(['getEventLink', 'getAsanaTaskCalendar', 'getParentTasks']);
+const READ_ONLY_ACTIONS = new Set(['getEventLink', 'getAsanaTaskCalendar', 'getParentTasks', 'getPickerOptions']);
 // Signaux d'activité des pages : un passage dans une alarme (avec sa propre
 // limite d'appels), et plusieurs signaux rapprochés n'en font qu'un.
 const ACTIVITY_ACTIONS = new Set(['calendarActivity', 'asanaActivity']);

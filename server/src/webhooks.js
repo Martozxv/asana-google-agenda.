@@ -157,14 +157,15 @@ async function wantedResources() {
 }
 
 // Abonnements Asana voulus : un par projet suivi, et un par sous-tâche liée
-// (hors de tout projet, aucune notification de projet ne la couvre). Clé d'une
-// sous-tâche : « t » suivi de son gid.
+// hors de tout projet (aucune notification de projet ne la couvre ; une
+// sous-tâche ajoutée au projet de sa tâche parente, D5, est couverte par celui-ci).
+// Clé d'une sous-tâche : « t » suivi de son gid.
 const SUBTASK_PREFIX = 't';
 
 function asanaResources(wanted, pairs) {
   const keys = new Set(wanted.projects);
   for (const [taskGid, pair] of Object.entries(pairs || {})) {
-    if (!pair.broken && pair.parentGid && /^\d+$/.test(taskGid)) keys.add(SUBTASK_PREFIX + taskGid);
+    if (!pair.broken && pair.parentGid && !pair.projectGid && /^\d+$/.test(taskGid)) keys.add(SUBTASK_PREFIX + taskGid);
   }
   return keys;
 }
