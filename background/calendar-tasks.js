@@ -55,7 +55,10 @@ const SERIES_HORIZON_MS = 28 * 24 * 60 * 60 * 1000;
 const SERIES_EXTEND_INTERVAL_MS = 60 * 60 * 1000;
 
 async function writableCalendars() {
-  const { googleCalendars = [] } = await chrome.storage.local.get('googleCalendars');
+  const { googleCalendars: local = [], serverState } = await chrome.storage.local.get(['googleCalendars', 'serverState']);
+  // Mode serveur (extension) : la liste du serveur, tenue à jour ; la copie
+  // locale n'est plus relue et ignorerait un agenda créé depuis.
+  const googleCalendars = serverState?.view?.googleCalendars?.length ? serverState.view.googleCalendars : local;
   if (!googleCalendars.length) {
     throw new Error('aucun agenda Google en cache : connectez Google Agenda puis cliquez sur « Actualiser ».');
   }
