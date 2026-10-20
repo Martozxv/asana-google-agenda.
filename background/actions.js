@@ -50,6 +50,26 @@ async function refreshAll(options) {
   await syncAgendaFields();
 }
 
+// Fenêtre de création ouverte dans Google Agenda, projet affiché dans Asana :
+// projets, agendas et colonne « Agenda » relus aussitôt, pour qu'un agenda ou
+// un projet tout juste créé soit pris en compte sans attendre. Au plus une
+// fois par minute, sauf pour un projet affiché encore inconnu.
+const LISTS_REFRESH_MIN_MS = 60 * 1000;
+
+function listsRefreshAction() {
+  return {
+    source: 'Cache',
+    run: async ({ projectGid } = {}) => {
+      const { asanaProjects = [], asanaProjectsRefreshedAt = 0 } =
+        await chrome.storage.local.get(['asanaProjects', 'asanaProjectsRefreshedAt']);
+      const unknownProject = isGid(projectGid) && !asanaProjects.some((project) => project.gid === projectGid);
+      if (!unknownProject && Date.now() - asanaProjectsRefreshedAt < LISTS_REFRESH_MIN_MS) return false;
+      await refreshAll({ forceProjects: true });
+      return true;
+    },
+  };
+}
+
 const sharedActions = {
   // Popup de l'extension.
   popup: {
@@ -140,6 +160,7 @@ const sharedActions = {
 
   // Script injecté dans Google Agenda.
   calendar: {
+    refreshLists: listsRefreshAction(),
     // Modification probable dans Google Agenda : synchronisation sans attendre
     // (mode rapide actif : son passage suivant arrive déjà dans les 5 s).
     calendarActivity: {
@@ -237,6 +258,7 @@ const sharedActions = {
         if (!fastSyncActive) inBackground('Synchronisation', runSyncCycle);
       },
     },
+    refreshLists: listsRefreshAction(),
     // Projet affiché dans Asana : relu à chaque passage pendant 10 minutes.
     asanaViewing: {
       source: 'Synchronisation',

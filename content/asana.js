@@ -37,6 +37,8 @@
     if (!projectGid || projectGid === viewedProjectGid) return;
     viewedProjectGid = projectGid;
     send('asanaViewing', { projectGid }).catch(() => {});
+    // Projet tout juste créé, ou agenda ajouté : colonne « Agenda » à jour sans attendre.
+    send('refreshLists', { projectGid }).catch(() => {});
   }
 
   // Une seule passe sur les nœuds texte (au lieu de deux requêtes

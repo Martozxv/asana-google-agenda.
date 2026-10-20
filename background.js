@@ -124,6 +124,20 @@ const CALENDAR_ORIGIN = 'https://calendar.google.com';
 const ASANA_ORIGIN = 'https://app.asana.com';
 const PICKER_PROJECTS_MAX_AGE_MS = 10 * 60 * 1000;
 
+// Mode serveur : le serveur relit ses listes, puis sa copie locale est
+// reprise tout de suite (la page relit aussitôt projets et agendas).
+function refreshListsAction(scope) {
+  return {
+    source: 'Cache',
+    run: async ({ projectGid }) => {
+      if (!(await loadServerMode())) return sharedActions[scope].refreshLists.run({ projectGid });
+      const refreshed = await forwardAction(scope, { type: 'refreshLists', ...(isGid(projectGid) ? { projectGid } : {}) });
+      if (refreshed) await pullServerState();
+      return refreshed;
+    },
+  };
+}
+
 const localActions = {
   popup: {
     getConfig: {
@@ -184,6 +198,7 @@ const localActions = {
   },
 
   calendar: {
+    refreshLists: refreshListsAction('calendar'),
     getProjectsForPicker: {
       source: 'Google Agenda (page)',
       run: async () => {
@@ -243,6 +258,7 @@ const localActions = {
   },
 
   asana: {
+    refreshLists: refreshListsAction('asana'),
     reportInjectionError: {
       source: 'Asana (page)',
       run: ({ message }) => logError('Asana (page)', String(message).slice(0, 500)),

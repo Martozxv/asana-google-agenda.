@@ -585,6 +585,12 @@
 
   async function loadProjects() {
     const current = session;
+    // Projet ou agenda tout juste créé : listes relues, puis la liste se remplit de nouveau.
+    send('refreshLists').then((refreshed) => {
+      if (!refreshed) return;
+      projectsCache = null;
+      if (session === current) loadProjects();
+    }).catch(() => {});
     if (projectsCache) current.projectsState = projectsCache.state;
     if (projectsCache && Date.now() - projectsCache.at < PROJECTS_CACHE_MS) return;
     try {
