@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Asana ↔ Google Agenda",
   "description": "Relie Google Agenda et Asana dans les deux sens.",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "action": {
     "default_title": "Asana ↔ Google Agenda",
     "default_popup": "popup/popup.html"

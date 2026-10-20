@@ -1309,6 +1309,14 @@ async function syncCycle() {
         }
       }
     } catch (error) {
+      // Projet supprimé dans Asana : décoché (réglage de l'extension seulement),
+      // sinon il renvoie la même erreur à chaque passage. Rien n'est supprimé dans Asana.
+      if (error.status === 404 && checkedProjects.has(projectGid)) {
+        const { syncedProjects = [] } = await chrome.storage.local.get('syncedProjects');
+        await chrome.storage.local.set({ syncedProjects: syncedProjects.filter((gid) => gid !== projectGid) });
+        projectPolledAt.set(projectGid, startedAt);
+        continue;
+      }
       if (!isPermanentError(error)) complete = false;
       await logError('Synchronisation', `Projet Asana ${projectGid} : ${error.message}`);
       // Asana bloqué : les projets suivants le seraient aussi.

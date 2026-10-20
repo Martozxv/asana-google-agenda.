@@ -263,7 +263,10 @@ async function syncAgendaWorkspace(workspaceGid, workspaceName, projects, { allo
   if (desired) await syncAgendaOptions(field, storedMapping, desired, persist);
   else await persist(storedMapping);
 
-  for (const project of projects) {
+  // Projets les plus récents d'abord (gid croissant avec le temps) : un projet
+  // tout juste créé reçoit la colonne avant que la limite d'appels coupe la liste.
+  const newestFirst = [...projects].sort((a, b) => b.gid.length - a.gid.length || (b.gid > a.gid ? 1 : b.gid < a.gid ? -1 : 0));
+  for (const project of newestFirst) {
     if (syncBudgetExhausted()) break;
     try {
       await ensureAgendaFieldOnProject(project, field.gid);
