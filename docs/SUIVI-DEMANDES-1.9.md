@@ -41,8 +41,8 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | Titre avec le client (« Girard/Rioux – … ») | Fait | Titre « <projet> – <tâche> » : le nom du projet sert de nom de client. |
 | Description : lien « Ouvrir dans Asana », projet, notes | Fait | |
 | Afficher responsable, durée estimée, L&M Priorité | Fait | Dans la description de l'événement, tenue à jour. |
-| Responsable autre que vous : l'inviter | Reporté | Coupe validée, « à confirmer » dans la liste : inviter quelqu'un lui envoie un courriel à chaque changement. Le responsable est indiqué dans la description. |
-| Option lien Meet (« Visio : … » dans la tâche) | Reporté | Coupe validée : pas indispensable au fonctionnement ; un lien Meet ajouté à la main dans Google est copié dans la tâche pour les rendez-vous créés depuis Google Agenda. |
+| Responsable autre que vous : l'inviter | Fait | Invité avec son courriel Asana (rien si Asana ne le donne pas). Responsable changé : le nouveau est invité, l'ancien retiré seulement si l'extension l'avait ajouté. Avis envoyé, sauf dans un agenda « tâches à faire ». Les liaisons existantes ne reçoivent pas d'invitation tant que le responsable ne change pas. |
+| Option lien Meet (« Visio : … » dans la tâche) | Option désactivée par défaut | Case de la popup « Ajouter un lien Google Meet aux rendez-vous créés depuis Asana » : l'événement reçoit un lien Meet et la ligne « Visio : <lien> » est ajoutée une seule fois à la tâche. |
 | Couleur selon L&M Priorité | Fait | Rouge = Prioritaire, orange = Tâche Prioritaire, violet = Projet Prioritaire, gris = Faible peut être repoussé ; vide = couleur de l'agenda. |
 | Bouton « Marquer terminée » dans l'événement | Fait | Dans la fenêtre de détail ; vérifie la ligne GCAL-ID avant de cocher la tâche. |
 | GCAL-ID dans la tâche dès la création | Fait | Comme avant. |
@@ -55,7 +55,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | Sous-tâche créée depuis l'agenda : ajoutée aussi au projet | Fait | Elle porte alors les colonnes Agenda, Durée estimé et L&M Priorité et suit les mêmes règles qu'une tâche. |
 | Mêmes règles qu'une tâche, dans les deux sens | Fait | Pour toute sous-tâche présente dans un projet suivi. |
 | Remonter à la parente pour le client ; titre « … › sous-tâche » ; liens vers la sous-tâche et la parente | Fait | Projet de la sous-tâche, sinon de sa tâche parente. |
-| Surveiller les sous-tâches créées dans Asana (hors projet) | Non fait / À faire par vous | Coupe validée : aller chercher les sous-tâches de chaque tâche multiplierait les appels à Asana. **Ajoutez la sous-tâche au projet pour avoir le champ Agenda** ; elle est alors suivie comme une tâche. |
+| Surveiller les sous-tâches créées dans Asana (hors projet) | Fait (à vérifier en vrai) | Recherche tour par tour, bornée (au plus 4 lectures par minute, chaque tâche parente au plus toutes les 15 minutes) : une sous-tâche hors projet avec « Agenda » et une échéance avec heure reçoit un événement et est suivie. Incertain : Asana ne semble pas donner la colonne « Agenda » à une sous-tâche hors projet (non vérifié faute d'accès à l'API ici) ; dans ce cas la recherche ne trouve rien. **Ajoutez la sous-tâche au projet pour avoir le champ Agenda** : elle est alors suivie tout de suite. Avec beaucoup de projets cochés, un tour complet peut prendre plusieurs heures. |
 
 ## 5. Déplacements dans les deux sens
 
@@ -80,7 +80,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | La tâche reste, non cochée ; début et échéance retirés ; Agenda vidé ; GCAL-ID retiré ; le reste gardé ; commentaire daté | Fait | Après environ 2 minutes, le temps d'un « Annuler ». |
 | Pas une suppression : changer d'agenda, refuser une invitation | Fait | |
 | Récurrent : seulement la tâche liée | Fait | |
-| Bonus : événement récupéré de la corbeille → remettre la date | Non fait | Coupe validée : cas rare ; la tâche peut recevoir un nouvel événement (Agenda + échéance avec heure). |
+| Bonus : événement récupéré de la corbeille → remettre la date | Fait | Dans les 30 jours : dates de l'événement, « Agenda » et ligne GCAL-ID remis dans la tâche, avec le commentaire « Événement récupéré dans l'agenda le <date> – échéance remise ». Rien si la tâche a été liée entre-temps à un autre événement. |
 | À confirmer : tâche supprimée → événement supprimé | Non fait (à confirmer) | L'extension ne supprime jamais un événement pour cette raison : une note est ajoutée à l'événement et la popup le signale. |
 | À confirmer : tâche terminée → l'événement reste | Fait | L'événement reste, avec « ✓ » devant le titre. |
 
@@ -94,7 +94,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | Courriel d'avertissement | Non fait | Il faudrait une permission Gmail ou un service de courriel externe ; les erreurs restent visibles dans la popup. |
 | OAuth, aucune clé dans le code | Fait | Comme avant. |
 | Tester sur agenda test et projet test | À faire par vous | Suivre le [plan de test](PLAN-DE-TEST.md), dont le changement d'heure du 1er novembre. |
-| Bonus : « Temps effectif » après le rendez-vous | Non fait | Coupe validée : l'identifiant du champ n'est pas connu et le calcul n'était pas demandé en priorité. |
+| Bonus : « Temps effectif » après le rendez-vous | Option désactivée par défaut | Case de la popup « Remplir « Temps effectif » avec la durée réelle après le rendez-vous » : champ nombre trouvé par son nom exact ; une fois l'événement terminé (dans les 7 jours, vu dans la demi-heure), s'il est vide, la durée y est écrite (heures, 2 décimales), une seule fois. |
 
 ## 8. Champs Asana
 

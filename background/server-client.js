@@ -13,17 +13,21 @@
 // Données locales envoyées au serveur au premier branchement : il reprend les
 // liaisons et réglages existants (les siens priment en cas de doublon).
 const LOCAL_STATE_KEYS = [
-  'pairs', 'taskCalendarChoices', 'dueReminders', 'pendingEventCreations', 'agendaFields', 'seriesLinks', 'pendingTaskMoves',
+  'pairs', 'taskCalendarChoices', 'dueReminders', 'pendingEventCreations', 'agendaFields', 'seriesLinks', 'pendingTaskMoves', 'removedPairs',
   'syncedProjects', 'excludedProjects', 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled',
+  'addMeetToAsanaEvents', 'fillActualTime', 'appointmentsCalendarId',
 ];
 
 // Retour au mode local : données du serveur recopiées ici (voir mergeServerState).
 // Travaux en attente : l'état du serveur remplace celui, ancien, de cet ordinateur.
 const SERVER_REPLACED_KEYS = ['pendingEventCreations', 'pendingTaskMoves'];
 // Liaisons et mémoires : réunies, celles du serveur priment.
-const SERVER_MERGED_KEYS = ['pairs', 'taskCalendarChoices', 'dueReminders', 'agendaFields', 'seriesLinks'];
+const SERVER_MERGED_KEYS = ['pairs', 'taskCalendarChoices', 'dueReminders', 'agendaFields', 'seriesLinks', 'removedPairs'];
 // Réglages : ceux du serveur sont les plus récents (la popup les lui envoyait).
-const SERVER_SETTING_KEYS = ['syncedProjects', 'excludedProjects', 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled'];
+const SERVER_SETTING_KEYS = [
+  'syncedProjects', 'excludedProjects', 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled',
+  'addMeetToAsanaEvents', 'fillActualTime', 'appointmentsCalendarId',
+];
 
 let serverModeActive = false;
 

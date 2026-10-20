@@ -108,6 +108,30 @@ const sharedActions = {
       source: 'Synchronisation',
       run: ({ enabled }) => chrome.storage.local.set({ removeEventWhenUnscheduled: enabled === true }),
     },
+    // R3 : lien Google Meet aux événements créés depuis Asana (désactivé par défaut, task-events.js).
+    setAddMeetToAsanaEvents: {
+      source: 'Synchronisation',
+      run: ({ enabled }) => chrome.storage.local.set({ addMeetToAsanaEvents: enabled === true }),
+    },
+    // R7 : « Temps effectif » rempli après le rendez-vous (désactivé par défaut, sync.js).
+    setFillActualTime: {
+      source: 'Synchronisation',
+      run: ({ enabled }) => chrome.storage.local.set({ fillActualTime: enabled === true }),
+    },
+    // R5 : « Agenda des rendez-vous » ; null : retour au défaut (« Melanie travail »).
+    setAppointmentsCalendar: {
+      source: 'Rendez-vous sans tâche',
+      run: async ({ calendarId }) => {
+        const { googleCalendars = [] } = await chrome.storage.local.get('googleCalendars');
+        if (calendarId !== null && !googleCalendars.some((calendar) => calendar.id === calendarId)) throw new Error('Agenda inconnu.');
+        await chrome.storage.local.set({ appointmentsCalendarId: calendarId });
+      },
+    },
+    // R5 : liste « Rendez-vous sans tâche » (lecture seule) : { calendarId, items }.
+    getUnlinkedAppointments: {
+      source: 'Rendez-vous sans tâche',
+      run: () => unlinkedAppointments(),
+    },
     createAgendaField: {
       source: 'Champ Agenda',
       run: ({ workspaceGid }) => createAgendaField(String(workspaceGid)),

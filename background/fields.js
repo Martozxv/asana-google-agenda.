@@ -14,9 +14,12 @@ const PRIORITY_FIELD_GID = '1209417472274777';
 // « Agenda » : liste, une option par agenda Google (agenda-field.js).
 const AGENDA_FIELD_GID = '1219329140572378';
 
-// Projet, tâche parente, responsable et priorité : titre et description des
-// événements créés depuis Asana (D2) et couleur selon la priorité.
-const TASK_CONTEXT_FIELDS = 'assignee.name,memberships.project.name,parent.name,parent.memberships.project.name,custom_fields.enum_value.name';
+// « Temps effectif » (R7) : gid inconnu, cherché par ce nom exact parmi les champs de la tâche.
+const ACTUAL_TIME_FIELD_NAME = 'Temps effectif';
+
+// Projet, tâche parente, responsable (email : invitation R4) et priorité : titre
+// et description des événements créés depuis Asana (D2) et couleur selon la priorité.
+const TASK_CONTEXT_FIELDS = 'assignee.name,assignee.email,memberships.project.name,parent.name,parent.memberships.project.name,custom_fields.enum_value.name';
 
 function customFieldOf(fields, gid) {
   return (fields || []).find((field) => field?.gid === gid) || null;

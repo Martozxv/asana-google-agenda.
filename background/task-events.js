@@ -81,9 +81,10 @@ async function updatePendingCreations(change) {
 
 // Ligne GCAL-ID ajoutée à la fin de la description, en gardant sa mise en
 // forme ; avec un agenda choisi dans la page Asana, la colonne « Agenda » (si
-// le projet l'a) est remplie en même temps.
-async function linkTaskToEvent(task, eventId, agendaValue) {
-  const line = `GCAL-ID: ${eventId}`;
+// le projet l'a) est remplie en même temps. visio : lien Meet créé (R3), ligne
+// « Visio : <lien> » ajoutée avant ; extra : autres champs de la même écriture (R8).
+async function linkTaskToEvent(task, eventId, agendaValue, { visio = null, extra = {} } = {}) {
+  const line = [visio && `Visio : ${visio}`, `GCAL-ID: ${eventId}`].filter(Boolean).join('\n');
   const html = task.html_notes || '';
   const inner = /^\s*<body>[\s\S]*<\/body>\s*$/.test(html)
     ? html.replace(/^\s*<body>/, '').replace(/<\/body>\s*$/, '')
@@ -92,7 +93,7 @@ async function linkTaskToEvent(task, eventId, agendaValue) {
     ? { html_notes: `<body>${inner.trim() ? `${inner}\n` : ''}${escapeXml(line)}</body>` }
     : { notes: task.notes ? `${task.notes}\n\n${line}` : line };
   if (agendaValue) body.custom_fields = { [agendaValue.fieldGid]: agendaValue.optionGid };
-  await asanaRequest('PUT', `/tasks/${task.gid}`, { body });
+  await asanaRequest('PUT', `/tasks/${task.gid}`, { body: { ...body, ...extra } });
 }
 
 // Commentaire ajouté une seule fois, même si la tâche est modifiée plusieurs fois.
@@ -143,8 +144,10 @@ async function createEventForTask(taskGid, projectGid, pairs) {
 
   // Un événement n'a pu être créé que si une tentative précédente est allée
   // jusqu'à la création : c'est seulement dans ce cas qu'on le cherche.
-  const { pendingEventCreations = {} } = await chrome.storage.local.get('pendingEventCreations');
+  const { pendingEventCreations = {}, addMeetToAsanaEvents } = await chrome.storage.local.get(['pendingEventCreations', 'addMeetToAsanaEvents']);
   let found = pendingEventCreations[taskGid]?.attempted ? await findEventForTask(task.gid, calendarId) : null;
+  // R4 : responsable autre que la personne connectée → invité (sendUpdatesFor prévient).
+  const guest = await assigneeGuestEmail(task);
   if (!found) {
     // Tentative notée avant la création : si le traitement s'arrête juste
     // après, la tentative suivante cherchera l'événement au lieu d'en créer un second.
@@ -158,15 +161,22 @@ async function createEventForTask(taskGid, projectGid, pairs) {
       description: asanaEventDescription(task, projectGid),
       ...(colorId ? { colorId } : {}),
       ...newEventTimes(times),
+      ...(guest ? { attendees: [{ email: guest }] } : {}),
+      // R3 (réglage addMeetToAsanaEvents, désactivé par défaut) : lien Google Meet.
+      ...(addMeetToAsanaEvents === true
+        ? { conferenceData: { createRequest: { requestId: `asana-${task.gid}-${Date.now()}`, conferenceSolutionKey: { type: 'hangoutsMeet' } } } }
+        : {}),
       extendedProperties: { private: { asanaTaskId: task.gid } },
     };
     const event = await googleRequest('POST', `/calendars/${encodeURIComponent(calendarId)}/events`, {
-      query: { sendUpdates: await sendUpdatesFor(eventBody, calendarId) },
+      query: { sendUpdates: await sendUpdatesFor(eventBody, calendarId), ...(eventBody.conferenceData ? { conferenceDataVersion: 1 } : {}) },
       body: eventBody,
     });
     found = { event, calendarId };
   }
-  await linkTaskToEvent(task, found.event.id, agendaToSet);
+  // shortcut: lien Meet encore « en préparation » dans la réponse de Google : pas de ligne Visio, à relire au passage suivant si cela arrive en vrai.
+  const visio = addMeetToAsanaEvents === true ? eventVideoLink(found.event) : null;
+  await linkTaskToEvent(task, found.event.id, agendaToSet, { visio });
 
   // Choix fait dans la page Asana : réalisé, il n'a plus à être gardé.
   const { taskCalendarChoices = {} } = await chrome.storage.local.get('taskCalendarChoices');
@@ -187,6 +197,10 @@ async function createEventForTask(taskGid, projectGid, pairs) {
     workspaceGid: task.workspace?.gid ?? null,
     name: task.name,
     origin: 'asana',
+    // Sous-tâche hors projet trouvée par la découverte (R6) : suivie par tâche (webhook du serveur).
+    ...(!projectGid && task.parent?.gid ? { parentGid: task.parent.gid } : {}),
+    // R4 : invité ajouté par l'extension (seul retiré si le responsable change).
+    invitedEmail: guest && (found.event.attendees || []).some((attendee) => attendee.email?.toLowerCase() === guest) ? guest : null,
     // Si l'événement retrouvé n'est pas dans l'agenda choisi, le cycle suivant le déplacera.
     // Nom, description et couleur notés tels qu'écrits : rien n'est réécrit au passage suivant.
     synced: {
@@ -197,6 +211,7 @@ async function createEventForTask(taskGid, projectGid, pairs) {
       completed: false,
       notesHash: await hashText(asanaEventDescription(task, projectGid)),
       colorId: priorityColorOf(task),
+      ...(guest !== undefined ? { guest } : {}),
     },
   };
   return 1;

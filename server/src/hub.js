@@ -29,7 +29,7 @@ globalThis.syncSettings = { quietProjectPollMs: 60 * 1000, quietCalendarPollMs: 
 const STATE_KEYS = [
   'googleConnected', 'googleAccount', 'googleCalendars', 'asanaAuth', 'asanaAccount', 'asanaProjects',
   'asanaProjectsRefreshedAt', 'syncedProjects', 'excludedProjects', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled', 'excludedCalendars',
-  'agendaFieldPending', 'cacheRefreshedAt', 'lastSync', 'pairs', 'errors',
+  'addMeetToAsanaEvents', 'fillActualTime', 'appointmentsCalendarId', 'agendaFieldPending', 'cacheRefreshedAt', 'lastSync', 'pairs', 'errors',
 ];
 
 // Parties de l'état qui changent à chaque passage (heures, état du serveur) :
@@ -38,14 +38,16 @@ const LIVE_KEYS = ['cacheRefreshedAt', 'asanaProjectsRefreshedAt', 'lastSync', '
 
 // Données de l'extension reprises au premier branchement (voir importLocalState).
 const IMPORT_OBJECT_KEYS = [
-  'pairs', 'taskCalendarChoices', 'dueReminders', 'pendingEventCreations', 'agendaFields', 'seriesLinks', 'pendingTaskMoves',
+  'pairs', 'taskCalendarChoices', 'dueReminders', 'pendingEventCreations', 'agendaFields', 'seriesLinks', 'pendingTaskMoves', 'removedPairs',
 ];
 const IMPORT_LIST_KEYS = ['syncedProjects', 'excludedProjects'];
 // Données recopiées sur l'ordinateur qui cesse d'utiliser le serveur (voir exportState).
-const EXPORT_KEYS = [...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled'];
+// Réglages booléens de la popup (repris s'ils n'existent pas encore sur le serveur).
+const IMPORT_FLAG_KEYS = ['autoAgendaMyProjects', 'removeEventWhenUnscheduled', 'addMeetToAsanaEvents', 'fillActualTime'];
+const EXPORT_KEYS = [...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', ...IMPORT_FLAG_KEYS, 'appointmentsCalendarId'];
 
 // Actions de simple lecture : permises en pause, sans passage de synchronisation après elles.
-const READ_ONLY_ACTIONS = new Set(['getEventLink', 'getAsanaTaskCalendar', 'getParentTasks', 'getPickerOptions']);
+const READ_ONLY_ACTIONS = new Set(['getEventLink', 'getAsanaTaskCalendar', 'getParentTasks', 'getPickerOptions', 'getUnlinkedAppointments']);
 // Signaux d'activité des pages : un passage dans une alarme (avec sa propre
 // limite d'appels), et plusieurs signaux rapprochés n'en font qu'un.
 const ACTIVITY_ACTIONS = new Set(['calendarActivity', 'asanaActivity']);
@@ -303,7 +305,7 @@ export class SyncHub {
   // serveur priment en cas de doublon (plusieurs ordinateurs).
   async importLocalState(state) {
     if (!isPlainObject(state)) throw new Error('État local invalide.');
-    const current = await chrome.storage.local.get([...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled']);
+    const current = await chrome.storage.local.get(EXPORT_KEYS);
     const update = {};
     for (const key of IMPORT_OBJECT_KEYS) {
       if (isPlainObject(state[key])) update[key] = { ...state[key], ...(current[key] || {}) };
@@ -316,11 +318,11 @@ export class SyncHub {
     if (current.excludedCalendars === undefined && Array.isArray(state.excludedCalendars)) {
       update.excludedCalendars = state.excludedCalendars.filter((id) => typeof id === 'string');
     }
-    if (current.autoAgendaMyProjects === undefined && typeof state.autoAgendaMyProjects === 'boolean') {
-      update.autoAgendaMyProjects = state.autoAgendaMyProjects;
+    for (const key of IMPORT_FLAG_KEYS) {
+      if (current[key] === undefined && typeof state[key] === 'boolean') update[key] = state[key];
     }
-    if (current.removeEventWhenUnscheduled === undefined && typeof state.removeEventWhenUnscheduled === 'boolean') {
-      update.removeEventWhenUnscheduled = state.removeEventWhenUnscheduled;
+    if (current.appointmentsCalendarId === undefined && typeof state.appointmentsCalendarId === 'string') {
+      update.appointmentsCalendarId = state.appointmentsCalendarId;
     }
     await chrome.storage.local.set(update);
     await this.scheduleSoon(FOLLOW_UP_DELAY_MS);

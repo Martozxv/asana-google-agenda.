@@ -37,7 +37,10 @@
 //                        estimate : « Durée estimé » de la tâche en heures, null si vide, absent = inconnu ;
 //                        colorId : couleur posée selon « L&M Priorité », null si aucune)
 //                        seriesId?, originalStart? (occurrence : série et début d'origine),
-//                        pendingDeletion?: { side, since }, broken?: { side, at, message } } }
+//                        pendingDeletion?: { side, since }, broken?: { side, at, message },
+//                        invitedEmail? (responsable invité par l'extension, R4 ; synced.guest : responsable
+//                        à inviter au dernier état commun), actualTimeDone? (« Temps effectif » traité, R7) } }
+//   removedPairs      { [taskGid]: paire sans état commun + removedAt } : événements retirés (D3), 30 jours (R8)
 //   seriesLinks       séries liées (voir calendar-tasks.js)
 //   lastSyncCycleAt   début du dernier passage complet (ms)
 //   lastSync          { at, updates } affiché dans la popup
@@ -57,7 +60,7 @@ const SYNC_FULL_CHECK_MS = 30 * 60 * 1000;
 const SYNC_DELETION_CONFIRM_MS = 2 * 60 * 1000;
 // Champs personnalisés : « Agenda » (choix) et « Durée estimé » (nombre, fields.js).
 const TASK_SYNC_FIELDS = 'name,notes,completed,due_on,due_at,start_at,modified_at,workspace,memberships.project.gid,'
-  + `custom_fields.gid,custom_fields.enum_value.gid,custom_fields.number_value,${TASK_CONTEXT_FIELDS}`;
+  + `custom_fields.gid,custom_fields.name,custom_fields.resource_subtype,custom_fields.enum_value.gid,custom_fields.number_value,${TASK_CONTEXT_FIELDS}`;
 
 // Erreur durable (projet supprimé, accès retiré…) : réessayer au passage
 // suivant ne servirait à rien, elle ne doit pas bloquer le point de reprise.
@@ -122,7 +125,10 @@ function asanaEventDescription(task, projectGid) {
     estimate && `Durée estimée : ${String(estimate).replace('.', ',')} h`,
     priority && `Priorité : ${priority}`,
   ].filter(Boolean).join('\n');
-  return [header, withoutGcalId(task.notes)].filter(Boolean).join('\n\n');
+  // Ligne « Visio : » du lien Meet créé (R3) : déjà dans l'événement, et sans
+  // effet sur l'empreinte (pas de réécriture ni d'avis après son ajout).
+  const notes = withoutGcalId(task.notes).replace(/^Visio : https:\/\/meet\.google\.com\/\S+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  return [header, notes].filter(Boolean).join('\n\n');
 }
 
 function withoutGcalId(notes) {
@@ -327,6 +333,15 @@ async function sendUpdatesFor(event, calendarId) {
   const { googleCalendars = [] } = await chrome.storage.local.get('googleCalendars');
   const name = googleCalendars.find((calendar) => calendar.id === calendarId)?.name || '';
   return normalizedFieldName(name).includes('taches a faire') ? 'none' : 'all';
+}
+
+// R4 : email du responsable à inviter. null : aucun responsable ou la personne
+// connectée ; undefined : inconnu (email absent, compte non lu) → rien à faire.
+async function assigneeGuestEmail(task) {
+  const { asanaAccount } = await chrome.storage.local.get('asanaAccount');
+  if (!asanaAccount?.gid) return undefined;
+  if (!task.assignee?.gid || task.assignee.gid === asanaAccount.gid) return null;
+  return task.assignee.email ? task.assignee.email.toLowerCase() : undefined;
 }
 
 // --- Accès aux éléments liés ---------------------------------------------------
@@ -557,6 +572,13 @@ async function handleMissingSide(taskGid, pair, side, pairs) {
   if (side === 'event') {
     const done = await unscheduleTaskAfterEventDeletion(taskGid, pair);
     delete pairs[taskGid];
+    // R8 : trace gardée 30 jours, pour un événement récupéré de la corbeille.
+    if (done) {
+      const { removedPairs = {} } = await chrome.storage.local.get('removedPairs');
+      const { synced, pendingDeletion, notice, ...kept } = pair;
+      removedPairs[taskGid] = { ...kept, removedAt: now };
+      await chrome.storage.local.set({ removedPairs });
+    }
     await logError('Synchronisation', done
       ? `Tâche « ${name} » : l’événement Google Agenda lié a été supprimé ; échéance, « Agenda » et ligne GCAL-ID retirés de la tâche (commentaire ajouté).`
       : `Tâche « ${name} » : l’événement Google Agenda lié a été supprimé ; la tâche n’était plus liée à cet événement, elle n’a pas été modifiée.`);
@@ -574,6 +596,36 @@ async function handleMissingSide(taskGid, pair, side, pairs) {
   delete pair.pendingDeletion;
   pair.broken = { side, at: new Date(now).toISOString(), message };
   await logError('Synchronisation', message);
+  return 1;
+}
+
+// R8 : événement retiré (D3) puis récupéré de la corbeille de Google (même id,
+// de nouveau actif, dans les 30 jours) : la tâche retrouve ses dates (celles
+// de l'événement), son « Agenda » et sa ligne GCAL-ID, en une écriture, avec un
+// commentaire ; la paire repart sans état commun. Rien si la tâche a disparu
+// ou est déjà liée à un autre événement.
+const REMOVED_PAIR_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+async function restoreRemovedPair(taskGid, removed, pairs) {
+  if (pairs[taskGid]) return 0;
+  const event = await getEventOrNull(removed.calendarId, removed.eventId);
+  if (!event || event.status === 'cancelled') return 0;
+  let task;
+  try {
+    task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: UNSCHEDULE_TASK_FIELDS } });
+  } catch (error) {
+    if (error.status === 404) return 0;
+    throw error;
+  }
+  if (parseGcalId(task.notes)) return 0;
+  const times = timesFromEvent(event);
+  const dates = times?.kind === 'dateTime' ? taskTimesBody(task, times.start, times.end) : times ? { due_on: times.value } : {};
+  await linkTaskToEvent(task, event.id, await agendaValueOnTask(task, removed.calendarId), { extra: dates });
+  const { removedAt, ...pair } = removed;
+  pairs[taskGid] = { ...pair, name: task.name, synced: null };
+  await asanaRequest('POST', `/tasks/${taskGid}/stories`, {
+    body: { text: `Événement récupéré dans l’agenda le ${frenchDate(Date.now())} – échéance remise` },
+  });
   return 1;
 }
 
@@ -727,10 +779,24 @@ async function syncPair(taskGid, candidate, pairs, context) {
   const colorId = priorityColorOf(task);
   if (colorId && event.colorId !== colorId) patch.colorId = colorId;
   else if (!colorId && previous?.colorId && event.colorId === previous.colorId) patch.colorId = null;
+  // R4 (événement créé depuis Asana) : responsable changé depuis le dernier état
+  // commun → le nouveau est invité, l'ancien retiré seulement si l'extension
+  // l'avait ajouté. Sans état connu (paire plus ancienne) : mémorisé sans rien écrire.
+  const guest = pair.origin === 'asana' ? await assigneeGuestEmail(task) : undefined;
+  if (guest !== undefined && previous?.guest !== undefined && guest !== previous.guest) {
+    const sameEmail = (attendee, email) => Boolean(email) && attendee.email?.toLowerCase() === email;
+    const attendees = (event.attendees || []).filter((attendee) => !sameEmail(attendee, pair.invitedEmail));
+    const add = guest && !attendees.some((attendee) => sameEmail(attendee, guest));
+    if (add) attendees.push({ email: guest });
+    if (add || attendees.length !== (event.attendees || []).length) patch.attendees = attendees;
+    pair.invitedEmail = add ? guest : null;
+  }
   if (Object.keys(patch).length) {
+    // Invité ajouté ou retiré : prévenu selon la liste avant et après.
+    const notified = patch.attendees ? { attendees: [...(event.attendees || []), ...patch.attendees] } : event;
     event = await googleRequest('PATCH', eventPath(calendarId, event.id), {
       // Couleur seule : propre à cet agenda, aucun avis aux invités.
-      query: { sendUpdates: Object.keys(patch).every((name) => name === 'colorId') ? 'none' : await sendUpdatesFor(event, calendarId) },
+      query: { sendUpdates: Object.keys(patch).every((name) => name === 'colorId') ? 'none' : await sendUpdatesFor(notified, calendarId) },
       body: patch,
     });
     updates++;
@@ -832,6 +898,23 @@ async function syncPair(taskGid, candidate, pairs, context) {
     }
   }
 
+  // R7 (réglage fillActualTime, désactivé par défaut) : événement terminé depuis
+  // moins de 7 jours (pas de rattrapage massif à l'activation) et champ « Temps
+  // effectif » vide → durée réelle écrite une seule fois (pair.actualTimeDone).
+  const finalTimes = timesFromEvent(event);
+  if (context.fillActualTime && !pair.actualTimeDone && finalTimes?.kind === 'dateTime'
+    && Date.parse(finalTimes.end) <= Date.now() && Date.now() - Date.parse(finalTimes.end) < 7 * DAY_MS) {
+    const field = (task.custom_fields || []).find((item) => item.name === ACTUAL_TIME_FIELD_NAME && item.resource_subtype === 'number');
+    const minutes = minutesBetween(finalTimes.start, finalTimes.end);
+    if (field) {
+      if (field.number_value == null && minutes > 0) {
+        await asanaRequest('PUT', `/tasks/${taskGid}`, { body: { custom_fields: { [field.gid]: hoursFromMinutes(minutes) } } });
+        updates++;
+      }
+      pair.actualTimeDone = true;
+    }
+  }
+
   // Empreinte après les heures : la « Durée estimée » écrite ici ne fait pas
   // réécrire la description (ni prévenir les invités) au passage suivant.
   if (pair.origin === 'asana') notesHash = await hashText(asanaEventDescription(task, pair.projectGid));
@@ -844,6 +927,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
     notesHash,
     estimate: syncedEstimate,
     colorId,
+    ...(pair.origin === 'asana' && (guest !== undefined ? guest : previous?.guest) !== undefined
+      ? { guest: guest !== undefined ? guest : previous.guest } : {}),
     // Paire ancienne : durée gardée pour repérer un allongement (M2).
     ...(legacy ? { duration: previous.duration } : {}),
   };
@@ -956,6 +1041,43 @@ function requestSyncContinuation() {
 // sur plusieurs passages côté serveur).
 const fullCheckDone = new Set();
 
+// R6 : découverte des sous-tâches hors projet créées dans Asana (les listes des
+// projets ne les contiennent pas). Tour par tour : une liste des tâches
+// ouvertes d'un projet coché à la fois, puis les sous-tâches (et
+// sous-sous-tâches) de ses tâches qui en ont, au plus SUBTASK_PARENTS_PER_PASS
+// lectures par passage, au plus une fois par minute ; un nouveau tour ne
+// commence que 15 minutes après le précédent (chaque parente lue au plus
+// toutes les 15 min). Seules les sous-tâches sans projet sont retenues ; elles
+// ne servent que si elles portent une valeur « Agenda » ou une ligne GCAL-ID.
+// shortcut: Asana ne semble pas donner de champs de projet à une sous-tâche hors projet (non vérifié en vrai) : la découverte est alors sans effet, à retirer si le plan de test le confirme.
+const SUBTASK_PARENTS_PER_PASS = 4;
+const SUBTASK_RUN_INTERVAL_MS = 60 * 1000;
+const SUBTASK_ROUND_MS = 15 * 60 * 1000;
+const SUBTASK_FIELDS = `${TASK_SYNC_FIELDS},num_subtasks`;
+let subtaskSweep = { index: Infinity, queue: [], roundAt: 0, runAt: 0 };
+
+async function discoverSubtasks(projectGids, onSubtask, now) {
+  const sweep = subtaskSweep;
+  if (!projectGids.length || now - sweep.runAt < SUBTASK_RUN_INTERVAL_MS) return;
+  sweep.runAt = now;
+  for (let reads = 0; reads < SUBTASK_PARENTS_PER_PASS && !syncBudgetExhausted(); reads++) {
+    if (!sweep.queue.length) {
+      if (!(sweep.index < projectGids.length)) {
+        if (now - sweep.roundAt < SUBTASK_ROUND_MS) return;
+        Object.assign(sweep, { index: 0, roundAt: now });
+      }
+      const open = await asanaGetAll('/tasks', { project: projectGids[sweep.index++], completed_since: 'now', opt_fields: 'num_subtasks' });
+      sweep.queue = open.filter((task) => task.num_subtasks > 0).map((task) => task.gid);
+      continue;
+    }
+    const subtasks = await asanaGetAll(`/tasks/${sweep.queue.shift()}/subtasks`, { opt_fields: SUBTASK_FIELDS });
+    for (const subtask of subtasks) {
+      if (!subtask.completed && subtask.num_subtasks > 0) sweep.queue.push(subtask.gid);
+      if (!(subtask.memberships || []).length) await onSubtask(subtask);
+    }
+  }
+}
+
 // Séries dont des occurrences sont liées : version (date de modification) de
 // leur événement principal déjà traitée, et revérification de toutes leurs
 // paires quand toute la série a changé (elle peut s'étaler sur plusieurs
@@ -1045,6 +1167,10 @@ async function loadSyncMemo() {
     mergeInto(suspectTasks, memo.suspects);
     mergeInto(fullCheckDone, memo.fullDone);
     if (memo.allCalendarsDirty === true) allCalendarsDirty = true;
+    const sweep = memo.subtasks;
+    if (sweep && typeof sweep === 'object' && Array.isArray(sweep.queue) && subtaskSweep.runAt === 0) {
+      subtaskSweep = { index: Number(sweep.index ?? Infinity), queue: sweep.queue.filter(isGid), roundAt: Number(sweep.roundAt) || 0, runAt: Number(sweep.runAt) || 0 };
+    }
     for (const [taskGid, version] of Object.entries(memo.versions || {})) {
       if (version && typeof version === 'object' && !processedPairVersions.has(taskGid)) processedPairVersions.set(taskGid, version);
     }
@@ -1079,6 +1205,7 @@ async function saveSyncMemo(now) {
     suspects: [...suspectTasks],
     fullDone: [...fullCheckDone],
     allCalendarsDirty,
+    subtasks: { ...subtaskSweep, index: Number.isFinite(subtaskSweep.index) ? subtaskSweep.index : null },
     versions: Object.fromEntries(processedPairVersions),
     series: Object.fromEntries(seriesVersions),
     rechecks: Object.fromEntries([...seriesRechecks].map(([seriesId, { version, done }]) => [seriesId, { version, done: [...done] }])),
@@ -1094,7 +1221,7 @@ async function saveSyncMemo(now) {
 }
 
 async function syncCycle() {
-  const data = await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'lastSyncCycleAt', 'lastFullCheckAt', 'lastOldPairsCheckAt', 'syncedProjects', 'pairs', 'agendaFields', 'taskCalendarChoices', 'seriesLinks', 'removeEventWhenUnscheduled']);
+  const data = await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'lastSyncCycleAt', 'lastFullCheckAt', 'lastOldPairsCheckAt', 'syncedProjects', 'pairs', 'agendaFields', 'taskCalendarChoices', 'seriesLinks', 'removeEventWhenUnscheduled', 'fillActualTime', 'removedPairs']);
   if (!data.asanaAuth || data.googleConnected !== true) return;
   await loadSyncMemo();
 
@@ -1193,6 +1320,24 @@ async function syncCycle() {
     }
   }
 
+  // 1 bis. Sous-tâches hors projet (R6), après les projets et avec de la marge
+  //    sous la limite d'appels du serveur : liées → vérifiées comme une paire ;
+  //    « Agenda » + échéance avec heure → événement créé (paire sans projet,
+  //    suivie par tâche).
+  if (!budgetStop && (typeof self.syncBudgetLeft !== 'function' || self.syncBudgetLeft() >= SYNC_BUDGET_RESERVE + 12)) {
+    try {
+      await discoverSubtasks([...checkedProjects], async (subtask) => {
+        if (parseGcalId(subtask.notes) || (pairs[subtask.gid] && !pairs[subtask.gid].broken)) {
+          candidate(subtask.gid).task = subtask;
+        } else if (!pairs[subtask.gid] && subtask.due_at && (await agendaOptionOfTask(subtask, agendaFields)).optionGid) {
+          toCreate.set(subtask.gid, { projectGid: null, name: subtask.name, version: subtask.modified_at });
+        }
+      }, startedAt);
+    } catch (error) {
+      await logError('Synchronisation', `Sous-tâches : ${error.message}`);
+    }
+  }
+
   // 2. Paires vérifiées sans attendre une modification : sans état commun,
   //    annoncées par une notification Asana, suppression à confirmer (au plus
   //    toutes les 30 s), et toutes les 30 minutes (vérification complète, par
@@ -1234,7 +1379,16 @@ async function syncCycle() {
   // agendas et n'atteindrait jamais les suivants ni les paires.
   const allDirty = allCalendarsDirty;
   allCalendarsDirty = false;
-  const calendarIds = [...new Set(located.map(([, pair]) => pair.calendarId))];
+  // Événements retirés (D3) dans les 30 jours : leur agenda est relu aussi, un
+  //    événement récupéré de la corbeille y réapparaît (R8).
+  const removedPairs = data.removedPairs || {};
+  const removedPairsBefore = JSON.stringify(removedPairs);
+  for (const [taskGid, removed] of Object.entries(removedPairs)) {
+    if (!(startedAt - removed.removedAt < REMOVED_PAIR_KEEP_MS)) delete removedPairs[taskGid];
+  }
+  const removedByEvent = new Map(Object.entries(removedPairs).map(([taskGid, removed]) => [`${removed.calendarId} ${removed.eventId}`, taskGid]));
+  const toRestore = new Set();
+  const calendarIds = [...new Set([...located.map(([, pair]) => pair.calendarId), ...Object.values(removedPairs).map((removed) => removed.calendarId)])];
   for (const [index, calendarId] of calendarIds.entries()) {
     const polledAt = calendarPolledAt.get(calendarId);
     if (polledAt && !allDirty && !dirtyCalendars.has(calendarId)
@@ -1258,6 +1412,8 @@ async function syncCycle() {
       for (const event of events) {
         const taskGid = taskByEvent.get(`${calendarId} ${event.id}`);
         if (taskGid) candidate(taskGid).listed = { event, calendarId };
+        const removedGid = removedByEvent.get(`${calendarId} ${event.id}`);
+        if (removedGid && event.status !== 'cancelled') toRestore.add(removedGid);
         // Toute la série modifiée : ses paires sont revérifiées et ses
         // occurrences recherchées sans attendre l'heure, une fois par version.
         if (seriesKeys.has(`${calendarId} ${event.id}`) && seriesVersions.get(event.id) !== event.updated
@@ -1291,9 +1447,22 @@ async function syncCycle() {
   //    une liaison rompue ou une occurrence rattachée : un commentaire ou une
   //    note n'est jamais publié deux fois, même si le passage est coupé).
   let updates = moved.updates + await createEventsForTasks(toCreate, pairs);
+  for (const taskGid of toRestore) {
+    if (syncBudgetExhausted()) break; // revu à la prochaine modification de l'événement
+    try {
+      updates += await restoreRemovedPair(taskGid, removedPairs[taskGid], pairs);
+      delete removedPairs[taskGid];
+      await chrome.storage.local.set({ pairs });
+    } catch (error) {
+      await logError('Synchronisation', `Tâche « ${removedPairs[taskGid].name || taskGid} » : ${error.message}`);
+    }
+  }
+  // Avant le traitement des paires : une suppression confirmée y ajoute sa trace.
+  if (JSON.stringify(removedPairs) !== removedPairsBefore) await chrome.storage.local.set({ removedPairs });
   const context = {
     agendaFields, checkedProjects, seriesMasters: new Map(), seriesInstances: new Map(),
     removeEventWhenUnscheduled: data.removeEventWhenUnscheduled === true,
+    fillActualTime: data.fillActualTime === true,
   };
   let unsavedPairs = 0;
   let pairsSavedAt = Date.now();

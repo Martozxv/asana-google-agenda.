@@ -1018,6 +1018,52 @@ async function eventLinkInfo(eventRef) {
   };
 }
 
+// R5 « Rendez-vous sans tâche » (popup) : événements des 14 prochains jours de
+// l'agenda des rendez-vous (réglage appointmentsCalendarId, sinon l'agenda
+// nommé « Melanie travail »), sans liaison (paire, série liée, asanaTaskId),
+// hors invitations refusées et « Absent du bureau », « Besoin de concentration »,
+// « Emplacement de travail ». Une requête, gardée 60 s ; lecture seule, tourne
+// aussi sur le serveur.
+const APPOINTMENTS_CACHE_MS = 60 * 1000;
+let appointmentsCache = null;
+
+async function appointmentsCalendarId() {
+  const { appointmentsCalendarId: chosen, googleCalendars = [] } = await chrome.storage.local.get(['appointmentsCalendarId', 'googleCalendars']);
+  return (googleCalendars.find((calendar) => calendar.id === chosen)
+    || googleCalendars.find((calendar) => normalizedFieldName(calendar.name) === 'melanie travail'))?.id || null;
+}
+
+async function unlinkedAppointments() {
+  const calendarId = await appointmentsCalendarId();
+  if (!calendarId) return { calendarId: null, items: [] };
+  const now = Date.now();
+  if (appointmentsCache?.calendarId !== calendarId || now - appointmentsCache.at > APPOINTMENTS_CACHE_MS) {
+    const { items = [] } = await googleRequest('GET', `/calendars/${encodeURIComponent(calendarId)}/events`, {
+      query: {
+        timeMin: new Date(now).toISOString(),
+        timeMax: new Date(now + 14 * DAY_MS).toISOString(),
+        singleEvents: true,
+        orderBy: 'startTime',
+        maxResults: 250,
+        fields: 'items(id,status,eventType,summary,start,htmlLink,recurringEventId,attendees(self,responseStatus),extendedProperties)',
+      },
+    });
+    appointmentsCache = { calendarId, at: now, items };
+  }
+  const linked = await linkedEventIds();
+  const items = appointmentsCache.items.filter((event) => event.status !== 'cancelled'
+    && !['outOfOffice', 'focusTime', 'workingLocation'].includes(event.eventType)
+    && !linked.has(event.id) && !linked.has(event.recurringEventId)
+    && !event.extendedProperties?.private?.asanaTaskId
+    && !(event.attendees || []).some((attendee) => attendee.self && attendee.responseStatus === 'declined'));
+  return {
+    calendarId,
+    items: items.map((event) => ({
+      eventId: event.id, calendarId, summary: event.summary || '', start: event.start?.dateTime || event.start?.date || null, htmlLink: event.htmlLink || null,
+    })),
+  };
+}
+
 // « Marquer terminée » (fenêtre de détail) : tâche liée retrouvée par les
 // paires, sinon par asanaTaskId de l'événement ; relue, elle n'est cochée que
 // si sa ligne GCAL-ID désigne bien cet événement. Tourne aussi sur le serveur.
