@@ -101,7 +101,13 @@ async function pullServerState() {
       return;
     }
     const { version, ...view } = result || {};
-    await chrome.storage.local.set({ serverState: { ok: true, at, view }, serverLive: liveOf(view, at) });
+    // Agendas recopiés aussi à part : la détection de l'événement enregistré
+    // (calendar-tasks.js) les lit ici, sinon un agenda créé après le branchement est ignoré.
+    await chrome.storage.local.set({
+      serverState: { ok: true, at, view },
+      serverLive: liveOf(view, at),
+      ...(Array.isArray(view.googleCalendars) && view.googleCalendars.length ? { googleCalendars: view.googleCalendars } : {}),
+    });
     if (typeof version === 'string') await chrome.storage.local.set({ serverStateVersion: version });
     else await chrome.storage.local.remove('serverStateVersion');
   } catch (error) {
