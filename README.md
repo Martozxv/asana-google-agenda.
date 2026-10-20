@@ -13,20 +13,23 @@ Une extension Chrome qui relie **Google Agenda** et **Asana** dans les deux sens
 ## Ce que fait l'extension
 
 **De Google Agenda vers Asana**
-- Une liste **« Projet Asana »** apparaît quand vous créez un événement : choisissez un projet, ou directement **« Projet › Section »**, puis enregistrez. La tâche est créée avec le titre, l'échéance, l'agenda, la durée et la description de l'événement.
-- Une 2e liste **« Sous-tâche de »**, avec recherche, crée la tâche en sous-tâche d'une tâche existante du projet.
+- Une liste **« Projet Asana »**, avec recherche, apparaît quand vous créez un événement (par défaut : « Aucun – ne pas créer de tâche »). Une fois un projet choisi : **Section**, **Sous-tâche de**, **Responsable**, **Durée estimée** (préremplie avec la durée du rendez-vous) et **L&M Priorité**. Ces champs sont masqués pour Absent du bureau, Besoin de concentration et Emplacement de travail, et suivent le passage à « Autres options ».
+- La tâche est créée avec le titre, le début, l'échéance (= fin de l'événement), l'agenda, la durée et la description de l'événement ; un message « Tâche créée » avec un lien s'affiche dans la page. Une sous-tâche est aussi ajoutée au projet, pour porter ses colonnes.
+- En rouvrant un événement lié : « Tâche liée » avec un lien vers Asana, et un bouton **« Marquer terminée »**.
 - Pour un événement déjà lié, la même liste, dans la fenêtre de détail ou la page de modification, **déplace la tâche** vers un autre projet, une autre section ou une autre tâche parente.
 
 **D'Asana vers Google Agenda**
-- Une colonne **« Agenda »** dans vos projets Asana, ou la liste « Agenda Google » dans le panneau d'une tâche : choisissez un agenda, et l'événement est créé. Il dure toute la journée si la tâche n'a pas d'heure.
+- Une colonne **« Agenda »** dans vos projets Asana, ou la liste « Agenda Google » dans le panneau d'une tâche : choisissez un agenda, et l'événement est créé, à condition que l'échéance ait une heure. Il finit à l'échéance et commence à la date de début, sinon à l'échéance moins « Durée estimé », sinon une heure avant (fuseau America/Toronto).
+- Titre « Projet – Tâche », description avec lien vers Asana, responsable, durée et priorité ; couleur selon « L&M Priorité ».
 - Changer d'agenda déplace l'événement. Renommer la tâche, modifier sa description ou la marquer comme terminée met l'événement à jour.
 
 **Dans les deux sens**
-- Une date changée d'un côté est reportée de l'autre.
+- Début, fin et durée changés d'un côté sont reportés de l'autre (glisser l'événement garde la durée, l'allonger change l'échéance et « Durée estimé »).
+- Un événement supprimé dans Google retire les dates, l'agenda et la ligne `GCAL-ID` de la tâche, qui reste en place avec un commentaire.
 - Les événements récurrents sont liés occurrence par occurrence.
 
 **Garanties**
-- **Rien n'est jamais supprimé.** Si un élément lié disparaît d'un côté, un commentaire, ou une note dans l'événement, le signale, ainsi que la popup.
+- **Aucune tâche n'est jamais supprimée**, ni un événement, sauf avec la case de la popup « Retirer l'événement de l'agenda quand l'heure ou l'agenda est retiré dans Asana » (désactivée par défaut). Si un élément lié disparaît d'un côté, un commentaire, ou une note dans l'événement, le signale, ainsi que la popup.
 - **Liaison par identifiant, jamais par titre.** La ligne `GCAL-ID` dans la tâche et l'identifiant de tâche caché dans l'événement relient les deux.
 - Aucun élément non lié n'est modifié, en dehors de la création demandée.
 
@@ -84,7 +87,7 @@ Détails : [sécurité et données](docs/GUIDE.md#sécurité-et-données) et [s�
 | `content/` | Listes ajoutées aux pages Google Agenda et Asana |
 | `popup/` | Popup : connexions, projets, agendas, serveur, erreurs |
 | `server/` | Serveur de synchronisation facultatif (Cloudflare Workers et Durable Object) |
-| `docs/` | Mode d'emploi complet |
+| `docs/` | Mode d'emploi complet, plan de test et suivi des demandes de la 1.9 |
 | `motion-design/` | Animation de présentation (page HTML et vidéo MP4) |
 
 JavaScript pur, sans framework ni étape de build. Interface en français.
@@ -96,3 +99,8 @@ Les principales :
 - Les sections d'un projet sont déduites de ses tâches ouvertes : une section vide n'est pas proposée.
 
 La liste complète est dans le [mode d'emploi](docs/GUIDE.md#limites-connues).
+
+## Version 1.9
+
+- **[Plan de test](docs/PLAN-DE-TEST.md)** : à suivre sur un agenda et un projet de test avant de l'utiliser pour vrai (le serveur, s'il est utilisé, doit être redéployé).
+- **[Suivi des demandes](docs/SUIVI-DEMANDES-1.9.md)** : ce qui est fait, reporté ou à faire de votre côté.

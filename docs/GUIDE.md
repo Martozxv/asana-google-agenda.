@@ -114,7 +114,7 @@ Dans la fenêtre rapide de création (onglet « Événement ») ou dans la page 
 - **Durée estimée (h)** : préremplie avec la durée du rendez-vous lue dans la fenêtre (par pas de 0,25 h), modifiable ; vide ou non modifiée, la tâche reçoit la durée réelle de l'événement ;
 - **L&M Priorité** : les options du champ, ou « Aucune ».
 
-Ces champs n'apparaissent pas pour **Absent du bureau**, **Besoin de concentration**, **Emplacement de travail** (ni pour « Tâche »). Les choix faits dans la fenêtre rapide **suivent** le passage à **« Autres options »** (mêmes champs dans la page complète) ; une fenêtre fermée ou enregistrée ne laisse rien de présélectionné. Quelques secondes après « Enregistrer », une tâche est créée, et un petit message en bas de la page (environ 6 s) confirme **« Tâche créée : <nom> »** avec un lien **« Ouvrir dans Asana »**, ou affiche **« Échec : <raison> »** :
+Ces champs n'apparaissent pas pour **Absent du bureau**, **Besoin de concentration**, **Emplacement de travail** (ni pour « Tâche »), y compris dans la fenêtre de détail d'un tel événement. Les choix faits dans la fenêtre rapide **suivent** le passage à **« Autres options »** (mêmes champs dans la page complète) ; une fenêtre fermée ou enregistrée ne laisse rien de présélectionné. Quelques secondes après « Enregistrer », une tâche est créée, et un petit message en bas de la page (environ 6 s) confirme **« Tâche créée : <nom> »** avec un lien **« Ouvrir dans Asana »**, ou affiche **« Échec : <raison> »** :
 
 | Tâche Asana | Valeur |
 |---|---|
@@ -130,7 +130,7 @@ Ces champs n'apparaissent pas pour **Absent du bureau**, **Besoin de concentrati
 
 L'événement Google n'est pas modifié (sauf sa couleur, selon « L&M Priorité », voir plus bas).
 
-**Événement déjà lié** : en le rouvrant (fenêtre de détail ou page complète), la page affiche « Tâche liée : <nom> » avec un lien vers Asana ; la fenêtre de détail propose **« Marquer terminée »**, qui coche la tâche dans Asana après avoir vérifié que sa ligne `GCAL-ID` désigne bien cet événement. Pour un événement déjà lié, Responsable, Durée estimée et L&M Priorité affichent **« Inchangé »** : seul un champ modifié par la personne est envoyé et met à jour la tâche (seulement ce qui diffère) ; dans la fenêtre de détail, le changement s'applique aussitôt.
+**Événement déjà lié** : en le rouvrant (fenêtre de détail ou page complète), la page affiche « Tâche liée : <nom> » avec un lien vers Asana ; la fenêtre de détail propose **« Marquer terminée »**, qui coche la tâche dans Asana après avoir vérifié que sa ligne `GCAL-ID` désigne bien cet événement. Pour un événement déjà lié, Responsable, Durée estimée et L&M Priorité affichent **« Inchangé »** : seul un champ modifié par la personne est envoyé et met à jour la tâche (seulement ce qui diffère) ; dans la fenêtre de détail, le changement s'applique aussitôt (pour la Durée estimée, en quittant le champ : cliquez ailleurs ou Tab avant de fermer la fenêtre). Pour une occurrence d'une série liée qui n'a pas sa propre tâche, ces trois champs ne sont pas proposés.
 
 **Changer le projet d'un événement déjà lié** : rouvrez l'événement dans la page complète d'édition. La liste montre le projet actuel de sa tâche, et sa section si elle est connue ; une infobulle rappelle que la tâche est liée. Choisissez un autre projet ou une autre section, puis enregistrez : la tâche est **déplacée** (ajoutée au nouveau projet, puis retirée de l'ancien ; ou changée de section dans le même projet), **jamais supprimée**. Garder le même projet, ou choisir « Aucun », ne change rien : une tâche liée n'est jamais déliée. Pour une occurrence d'une série liée, le changement vaut pour **toute la série** : les occurrences suivantes sont créées dans le nouveau projet (et la nouvelle section), et les tâches déjà créées sont déplacées une à une aux passages de synchronisation suivants. Asana ne déplace pas une tâche d'un espace de travail à un autre : un projet d'un autre espace est refusé (erreur dans la popup) et rien n'est modifié.
 
@@ -173,7 +173,8 @@ Ses options sont **tous vos agendas Google où vous pouvez créer des événemen
   - allonger ou raccourcir l'événement : échéance et « Durée estimé » changent ;
   - changer la date de début ou l'échéance dans Asana : l'événement se déplace (règle de création ci-dessus) ;
   - changer seulement « Durée estimé » dans Asana : la fin de l'événement = début + durée, et l'échéance de la tâche suit ;
-  - événement sur toute la journée : échéance sans heure (date seule).
+  - événement sur toute la journée : échéance sans heure (date seule), date de début retirée ;
+  - événement dont la fin égale le début : échéance à cette heure, sans date de début.
   - Une liaison créée avant la version 1.9 (échéance = début de l'événement) n'est pas réécrite tant que rien ne change ; au premier changement, la nouvelle règle s'applique.
 - **Agenda** : changer la valeur « Agenda » d'une tâche liée déplace l'événement vers le nouvel agenda.
 - **Retirer l'heure ou vider « Agenda » dans Asana** : par défaut, l'événement reste (une échéance sans heure le passe sur toute la journée). Avec la case de la popup **« Retirer l'événement de l'agenda quand l'heure ou l'agenda est retiré dans Asana »** (section Synchronisation, désactivée par défaut), l'événement est supprimé, la ligne `GCAL-ID` retirée de la tâche et un commentaire daté ajouté (le reste de la tâche est gardé).
@@ -194,6 +195,9 @@ Ses options sont **tous vos agendas Google où vous pouvez créer des événemen
 1. Remplacez les fichiers **dans le même dossier** (pour garder le même identifiant), en conservant votre `config.js`.
 2. `chrome://extensions` › **↻** sous l'extension.
 3. Rechargez l'onglet Google Agenda (F5).
+4. Avec le serveur facultatif, redéployez-le aussi ([Mettre à jour le serveur](../server/README.md#mettre-à-jour-le-serveur)) : sinon il garde l'ancien moteur.
+
+Version 1.9 : suivez d'abord le [plan de test](PLAN-DE-TEST.md) sur un agenda et un projet de test ; l'état de chaque demande est dans le [suivi des demandes](SUIVI-DEMANDES-1.9.md).
 
 ## Serveur de synchronisation (facultatif)
 
@@ -246,6 +250,7 @@ Guide pas à pas (Windows et macOS), mise à jour et dépannage : **[server/READ
 **Asana**
 - Champs personnalisés : forfait payant requis ; le champ « Agenda » est visible des membres de l'espace de travail ; un champ verrouillé par une autre personne ne peut plus recevoir de nouvelles options.
 - Deux agendas Google de même nom donnent des options complétées par l'identifiant de l'agenda.
+- L'application Google Calendar intégrée d'Asana (« Ajouter un événement Google Agenda ») ne connaît pas les liaisons de l'extension : la garder active crée des doublons. Comment la retirer : [suivi des demandes](SUIVI-DEMANDES-1.9.md#deux-systèmes-en-parallèle).
 - Les limites de requêtes d'Asana (réponses 429) sont respectées : attente courte selon `Retry-After`, sinon reprise au passage suivant.
 
 ## Dépannage
@@ -303,6 +308,6 @@ content/
 popup/
   popup.html, popup.css, popup.js   Popup : connexions, projets, synchronisation, serveur, erreurs
 server/                  Serveur de synchronisation facultatif (Cloudflare) : voir server/README.md
-docs/                    Ce mode d’emploi et l’aperçu animé du README
+docs/                    Ce mode d’emploi, le plan de test, le suivi des demandes 1.9 et l’aperçu animé du README
 motion-design/           Motion design de présentation (page animée et vidéo MP4)
 ```
