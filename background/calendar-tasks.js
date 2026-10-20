@@ -118,12 +118,21 @@ function decodeEventEid(eid) {
 async function locateEditedEvent(eid) {
   const { eventId, calendarRefs } = decodeEventEid(eid);
   const calendars = await writableCalendars();
+  // L'agenda inscrit dans l'adresse d'abord, même absent de la liste gardée
+  // (agenda tout juste créé) ; puis les autres agendas modifiables.
   const ordered = [
-    ...calendars.filter((calendar) => calendarRefs.includes(calendar.id)),
+    ...[...new Set(calendarRefs.filter((ref) => ref.includes('@')))].map((id) => ({ id })),
     ...calendars.filter((calendar) => !calendarRefs.includes(calendar.id)),
   ];
   for (const calendar of ordered) {
-    const event = await getEventOrNull(calendar.id, eventId);
+    let event;
+    try {
+      event = await getEventOrNull(calendar.id, eventId);
+    } catch (error) {
+      // Agenda de l'adresse non accessible (lecture seule, autre compte) : on passe aux suivants.
+      if (error.status === 403) continue;
+      throw error;
+    }
     if (event && event.status !== 'cancelled') return { event, calendarId: calendar.id };
   }
   return null;
@@ -166,7 +175,8 @@ function prepareCalendarSave(token, eventRef) {
 }
 
 async function findCreatedEvent(record, savedAt) {
-  const calendars = await writableCalendars();
+  let calendars = await writableCalendars();
+  let listRefreshed = false;
   // Sans relevé préalable (préparation échouée), on se limite aux événements très récents.
   const since = record?.since ?? savedAt - SAVE_FALLBACK_WINDOW_MS;
   const known = new Set(record?.knownIds || []);
@@ -190,6 +200,12 @@ async function findCreatedEvent(record, savedAt) {
       const [{ event, calendarId }] = candidates.values();
       const full = await getEventOrNull(calendarId, event.id);
       if (full && full.status !== 'cancelled') return { event: full, calendarId };
+    }
+    // Rien encore : l'événement est peut-être dans un agenda tout juste créé,
+    // absent de la liste gardée. Liste relue chez Google, une fois.
+    if (!candidates.size && !listRefreshed) {
+      listRefreshed = true;
+      calendars = await fetchGoogleCalendars().catch(() => calendars);
     }
   }
   throw new Error('événement enregistré introuvable dans Google Agenda : aucune tâche créée.');
