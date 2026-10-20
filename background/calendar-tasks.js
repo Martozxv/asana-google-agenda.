@@ -48,7 +48,7 @@ const SAVED_EVENT_POLL_DELAYS_MS = [700, 800, 1000, 1500, 2000, 2500, 3000, 4000
 const EDITED_EVENT_POLL_DELAYS_MS = SAVED_EVENT_POLL_DELAYS_MS.slice(0, 5);
 const SAVE_RECORD_TTL_MS = 60 * 60 * 1000;
 // Réponses allégées : seuls ces champs servent à repérer le nouvel événement.
-const RECENT_EVENT_FIELDS = 'items(id,status,created,creator(self),extendedProperties(private)),nextPageToken';
+const RECENT_EVENT_FIELDS = 'items(id,status,created,creator(self,email),extendedProperties(private)),nextPageToken';
 // Série liée : tâches des occurrences des 4 semaines à venir, horizon prolongé
 // au plus une fois par heure.
 const SERIES_HORIZON_MS = 28 * 24 * 60 * 60 * 1000;
@@ -82,6 +82,12 @@ async function setSaveRecord(token, record) {
 // Événements créés par la personne et modifiés depuis `since`, tous agendas
 // confondus (identifiants seulement).
 async function recentOwnEvents(calendars, since) {
+  // creator.self n'est vrai que sur l'agenda principal (« le créateur est cet
+  // agenda ») : sur un agenda secondaire, le créateur se reconnaît à l'adresse
+  // du compte (= ID de l'agenda principal).
+  const { googleAccount } = await chrome.storage.local.get('googleAccount');
+  const ownEmails = new Set([googleAccount?.email, ...calendars.filter((calendar) => calendar.primary).map((calendar) => calendar.id)].filter(Boolean));
+  const isOwn = (creator) => creator?.self === true || ownEmails.has(creator?.email);
   const results = await Promise.allSettled(calendars.map(async (calendar) => {
     const items = await googleGetAll(`/calendars/${encodeURIComponent(calendar.id)}/events`, {
       updatedMin: new Date(since).toISOString(),
@@ -89,7 +95,7 @@ async function recentOwnEvents(calendars, since) {
       fields: RECENT_EVENT_FIELDS,
     });
     return items
-      .filter((event) => event.creator?.self && event.status !== 'cancelled')
+      .filter((event) => isOwn(event.creator) && event.status !== 'cancelled')
       .map((event) => ({ event, calendarId: calendar.id }));
   }));
   const failures = results.filter((result) => result.status === 'rejected');
@@ -145,8 +151,9 @@ const preparingSaves = new Map();
 
 function prepareCalendarSave(token, eventRef) {
   const run = (async () => {
-    const { asanaAuth, googleConnected } = await chrome.storage.local.get(['asanaAuth', 'googleConnected']);
-    if (!asanaAuth || googleConnected !== true) return;
+    // Relevé Google seulement : en mode serveur, Asana n'est connecté que sur le serveur.
+    const { googleConnected } = await chrome.storage.local.get('googleConnected');
+    if (googleConnected !== true) return;
     if (eventRef) {
       const found = await locateEditedEvent(eventRef);
       await setSaveRecord(token, {
