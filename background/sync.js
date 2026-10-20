@@ -643,6 +643,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
   }
   delete pair.pendingDeletion; // réapparu (suppression annulée)
   let { event, calendarId } = located;
+  const previousCalendarId = pair.calendarId;
   pair.calendarId = calendarId;
   // Occurrence d'une série (y compris liée seule ou avant cette version) :
   // série et début d'origine mémorisés pour la retrouver si Google la renumérote.
@@ -657,7 +658,11 @@ async function syncPair(taskGid, candidate, pairs, context) {
   }
   let updates = 0;
 
-  const agenda = await agendaOptionOfTask(task, agendaFields);
+  let agenda = await agendaOptionOfTask(task, agendaFields);
+  // Événement déplacé dans un autre agenda depuis Google : l'emporte sauf si
+  // « Agenda » a aussi changé dans Asana plus récemment (le plus récent gagne).
+  const googleMoveWins = Boolean(pair.synced && previousCalendarId && previousCalendarId !== calendarId)
+    && (agenda.optionGid === pair.synced.agendaOptionGid || Date.parse(event.updated) >= Date.parse(task.modified_at));
 
   // D4 (réglage activé) : heure ou « Agenda » retiré dans Asana depuis le
   // dernier état commun → événement retiré de l'agenda. Réglage désactivé :
@@ -672,7 +677,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
   }
 
   // « Agenda » modifié dans Asana → l'événement change d'agenda.
-  if (pair.synced && agenda.optionGid !== pair.synced.agendaOptionGid
+  if (pair.synced && !googleMoveWins && agenda.optionGid !== pair.synced.agendaOptionGid
     && agenda.calendarId && agenda.calendarId !== calendarId) {
     if (event.recurringEventId) {
       // Google ne déplace pas une occurrence seule dans un autre agenda.
@@ -685,6 +690,17 @@ async function syncPair(taskGid, candidate, pairs, context) {
         query: { destination: agenda.calendarId, sendUpdates: await sendUpdatesFor(event, agenda.calendarId) },
       });
       calendarId = pair.calendarId = agenda.calendarId;
+      updates++;
+    }
+  }
+
+  // Agenda changé dans Google → « Agenda » de la tâche suit (si l'option existe
+  // et que la tâche porte le champ ; sinon rien). Écriture Asana seule, aucun avis aux invités.
+  if (googleMoveWins && agenda.calendarId !== calendarId) {
+    const value = await agendaValueOnTask(task, calendarId);
+    if (value) {
+      await asanaRequest('PUT', `/tasks/${taskGid}`, { body: { custom_fields: { [value.fieldGid]: value.optionGid } } });
+      agenda = { optionGid: value.optionGid, calendarId, hasField: true };
       updates++;
     }
   }

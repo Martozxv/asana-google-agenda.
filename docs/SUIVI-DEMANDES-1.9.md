@@ -63,7 +63,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 |---|---|---|
 | Glisser l'événement → début et échéance changent, même durée | Fait | Durée estimé n'est pas modifiée. |
 | Allonger / raccourcir → échéance et Durée estimé changent | Fait | |
-| Changer l'événement d'agenda → champ Agenda change | Non fait | L'événement reste lié et n'est pas considéré comme supprimé, mais le champ Agenda d'Asana garde l'ancienne valeur. |
+| Changer l'événement d'agenda → champ Agenda change | Fait | L'événement reste lié (pas une suppression) et le champ Agenda de la tâche prend l'option du nouvel agenda. Rien ne change si cet agenda n'a pas d'option ou si le projet n'a pas le champ. Si Agenda a aussi été changé dans Asana, la modification la plus récente l'emporte. |
 | Changer début ou échéance dans Asana → l'événement se déplace | Fait | |
 | Changer Durée estimé dans Asana → la fin s'ajuste | Fait | L'échéance de la tâche suit. |
 | Changer Agenda dans Asana → l'événement change d'agenda | Fait | Sauf une occurrence seule d'une série (Google ne le permet pas ; avertissement dans la popup). |

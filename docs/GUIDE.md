@@ -176,7 +176,7 @@ Ses options sont **tous vos agendas Google où vous pouvez créer des événemen
   - événement sur toute la journée : échéance sans heure (date seule), date de début retirée ;
   - événement dont la fin égale le début : échéance à cette heure, sans date de début.
   - Une liaison créée avant la version 1.9 (échéance = début de l'événement) n'est pas réécrite tant que rien ne change ; au premier changement, la nouvelle règle s'applique.
-- **Agenda** : changer la valeur « Agenda » d'une tâche liée déplace l'événement vers le nouvel agenda.
+- **Agenda** : changer la valeur « Agenda » d'une tâche liée déplace l'événement vers le nouvel agenda. Dans l'autre sens, déplacer l'événement dans un autre agenda de Google change « Agenda » de la tâche (si cet agenda a son option et que le projet a le champ). Les deux changés : le plus récent l'emporte.
 - **Retirer l'heure ou vider « Agenda » dans Asana** : par défaut, l'événement reste (une échéance sans heure le passe sur toute la journée). Avec la case de la popup **« Retirer l'événement de l'agenda quand l'heure ou l'agenda est retiré dans Asana »** (section Synchronisation, désactivée par défaut), l'événement est supprimé, la ligne `GCAL-ID` retirée de la tâche et un commentaire daté ajouté (le reste de la tâche est gardé).
 - **Avis aux invités** : toute modification d'un événement envoie un avis à ses invités s'il en a (autres que l'organisateur), sauf dans un agenda dont le nom contient « tâches à faire ».
 - **Nom, description, tâche terminée** (d'Asana vers Google uniquement) :

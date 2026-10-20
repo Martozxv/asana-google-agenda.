@@ -147,7 +147,7 @@ Faites chaque point sur une **tâche** et sur une **sous-tâche** liées.
 - [ ] **5.6 Changer Agenda dans Asana** (« Test synchro » → « Test tâches à faire »).
   *Attendu* : l'événement passe dans l'autre agenda, sans doublon.
 - [ ] **5.7 Changer l'agenda de l'événement dans Google.**
-  *Attendu* : l'événement reste lié (aucune suppression, aucun commentaire de retrait). Le champ Agenda d'Asana **n'est pas** mis à jour (non fait, voir le suivi).
+  *Attendu* : l'événement reste lié (aucune suppression, aucun commentaire de retrait). Le champ Agenda de la tâche prend l'option du nouvel agenda (au passage suivant de la synchro), sans avis aux invités ; rien n'est réécrit ensuite. Agenda sans option (ou projet sans champ Agenda) : le champ ne change pas.
 - [ ] **5.8 Retirer l'heure ou vider Agenda dans Asana.**
   - Case de la popup **décochée** (par défaut) : *attendu* : l'événement reste (sans heure : il passe sur toute la journée).
   - Cochez la case « Retirer l'événement de l'agenda quand l'heure ou l'agenda est retiré dans Asana », puis videz Agenda d'une tâche liée : *attendu* : l'événement est retiré, la ligne GCAL-ID disparaît de la tâche, un commentaire daté est ajouté, le reste de la tâche est gardé. Recommencez en retirant l'heure de l'échéance. **Décochez** ensuite la case si vous ne voulez pas ce comportement.
