@@ -121,7 +121,7 @@ async function locateEditedEvent(eid) {
   // L'agenda inscrit dans l'adresse d'abord, même absent de la liste gardée
   // (agenda tout juste créé) ; puis les autres agendas modifiables.
   const ordered = [
-    ...[...new Set(calendarRefs.filter((ref) => ref.includes('@')))].map((id) => ({ id })),
+    ...[...new Set(calendarRefs.filter((ref) => ref.includes('@') || calendars.some((calendar) => calendar.id === ref)))].map((id) => ({ id })),
     ...calendars.filter((calendar) => !calendarRefs.includes(calendar.id)),
   ];
   for (const calendar of ordered) {
