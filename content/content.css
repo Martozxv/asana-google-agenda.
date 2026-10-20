@@ -1,6 +1,13 @@
-/* Liste « Projet Asana » injectée dans Google Agenda. */
+/* Champs « Projet Asana » injectés dans Google Agenda. */
 
+/* Toute la largeur du conteneur, même si Google l'aligne à droite ou en
+   ligne : rien ne déborde (sinon les libellés sont rognés, « rojet Asana »). */
 .aga-asana-picker {
+  box-sizing: border-box;
+  flex: 1 0 100%;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   margin: 8px 0;
   font-family: inherit;
   font-size: 14px;
@@ -13,8 +20,9 @@
 
 .aga-asana-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
 }
 
 .aga-asana-row + .aga-asana-row {
@@ -35,13 +43,26 @@
   font: inherit;
 }
 
-.aga-asana-picker label {
+.aga-asana-picker label,
+.aga-asana-linked-label {
+  flex: none;
+  min-width: max-content;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  text-indent: 0;
   white-space: nowrap;
   font-weight: 500;
 }
 
+/* Fenêtre étroite : la liste passe sous son libellé au lieu de le rogner. */
 .aga-asana-picker select {
-  flex: 1;
+  flex: 1 1 160px;
+}
+
+.aga-asana-picker select,
+.aga-asana-estimate {
+  box-sizing: border-box;
   min-width: 0;
   max-width: 380px;
   padding: 6px 8px;
@@ -62,4 +83,51 @@
 .aga-asana-picker optgroup {
   color: #202124;
   background: #ffffff;
+}
+
+.aga-asana-estimate {
+  width: 90px;
+  cursor: text;
+}
+
+.aga-asana-linked-row a,
+.aga-asana-toast a {
+  color: #1a73e8;
+  font-weight: 500;
+}
+
+.aga-asana-complete {
+  padding: 4px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Message après « Enregistrer » (role="status"), environ 6 s. */
+.aga-asana-toast {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 2147483647;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  max-width: min(480px, calc(100vw - 48px));
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: #323232;
+  color: #ffffff;
+  font: 14px/1.4 Roboto, Arial, sans-serif;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+}
+
+.aga-asana-toast[hidden] {
+  display: none;
+}
+
+.aga-asana-toast a {
+  color: #8ab4f8;
 }

@@ -31,6 +31,19 @@ const CALENDAR_SELECTORS = {
   // la liste n'est proposée que pour un « Événement ».
   selectedTab: '[role="tab"][aria-selected="true"]',
   eventTabTexts: ['Événement', 'Event'],
+  // Types pour lesquels les champs Asana sont toujours masqués (fenêtre
+  // rapide et page complète).
+  hiddenEventTypeTexts: [
+    'Absent du bureau', 'Besoin de concentration', 'Emplacement de travail',
+    'Out of office', 'Focus time', 'Working location',
+  ],
+  // Bouton de la fenêtre rapide qui ouvre la page complète : les choix suivent.
+  moreOptionsTexts: ['Autres options', 'More options'],
+
+  // Heures de début et de fin (page complète) : durée estimée préremplie. À
+  // défaut (fenêtre rapide), une plage « 10:00 – 11:00 » est lue dans le texte.
+  startTimeInput: '[aria-label="Heure de début"], [aria-label="Start time"]',
+  endTimeInput: '[aria-label="Heure de fin"], [aria-label="End time"]',
 
   // Fenêtre de détail d'un événement existant (clic sur l'événement) : son
   // bloc porte l'identifiant « eid », et elle a un bouton « Modifier ».

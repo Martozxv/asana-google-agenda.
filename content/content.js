@@ -1,12 +1,13 @@
-// Google Agenda : liste « Projet Asana » dans la fenêtre rapide de création et
-// dans la page complète d'édition. Elle propose les projets, puis les sections
-// (« Projet › Section ») des projets qui en ont au moins deux. À
-// l'enregistrement, le service worker crée la tâche, dans la section choisie.
-// Événement existant déjà lié (page complète, ou fenêtre de détail où le choix
-// s'applique aussitôt) : la liste montre le projet (et la section) de sa tâche ;
-// en choisir un autre déplace la tâche, qui n'est jamais supprimée. Une 2e
-// liste, « Sous-tâche de », met la tâche en sous-tâche d'une tâche du projet.
-// Toute erreur est journalisée (popup) sans jamais bloquer la page.
+// Google Agenda : champs « Projet Asana » dans la fenêtre rapide de création,
+// la page complète d'édition et la fenêtre de détail d'un événement. Projet
+// (avec recherche ; « Aucun – ne pas créer de tâche » par défaut), puis, une
+// fois un projet choisi : Section (projets à 2 sections ou plus), Sous-tâche de,
+// Responsable, Durée estimée, L&M Priorité. À l'enregistrement, le service
+// worker crée la tâche et renvoie le résultat (message « Tâche créée » dans la
+// page). Événement existant déjà lié (page complète, ou fenêtre de détail où le
+// choix s'applique aussitôt) : « Tâche liée : <nom> » ; un autre projet déplace
+// la tâche, qui n'est jamais supprimée ; « Marquer terminée » dans la fenêtre
+// de détail. Toute erreur est journalisée (popup) sans jamais bloquer la page.
 
 (() => {
   const S = CALENDAR_SELECTORS;
@@ -128,65 +129,90 @@
     return ancestor.parentElement ? { parent: ancestor.parentElement, before: ancestor.nextSibling } : null;
   }
 
-  // Onglets Événement / Tâche / Absent du bureau : seulement dans la fenêtre
-  // rapide (la page d'édition a d'autres onglets, « Détails », « Invités »).
+  // Onglets Événement / Tâche / Absent du bureau : la fenêtre rapide n'offre
+  // la liste que pour « Événement » ; partout, jamais pour « Absent du
+  // bureau », « Besoin de concentration », « Emplacement de travail » (la page
+  // d'édition a d'autres onglets, « Détails », « Invités », sans effet).
   function isEventTypeSelected(editor) {
-    if (editor.kind !== 'dialog') return true;
-    const tab = editor.root.querySelector(S.selectedTab);
-    return !tab || S.eventTabTexts.includes(tab.textContent.trim());
+    const tabs = [...editor.root.querySelectorAll(S.selectedTab)].map((tab) => tab.textContent.trim());
+    if (tabs.some((text) => S.hiddenEventTypeTexts.includes(text))) return false;
+    return editor.kind !== 'dialog' || !tabs.length || S.eventTabTexts.includes(tabs[0]);
   }
 
   // --- Liste « Projet Asana » --------------------------------------------
 
-  // Valeur d'une option : « projet » ou « projet/section ».
-  function optionValue(projectGid, sectionGid) {
-    return projectGid && sectionGid ? `${projectGid}/${sectionGid}` : projectGid || '';
+  // Option « Inchangé » des listes d'un événement déjà lié (rien n'est envoyé).
+  const KEEP = 'keep';
+
+  function addRow(wrapper, className, labelText, ...controls) {
+    const row = document.createElement('div');
+    row.className = `aga-asana-row ${className}`;
+    row.hidden = true;
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    label.htmlFor = controls.at(-1).id;
+    row.append(label, ...controls);
+    wrapper.append(row);
+    return row;
   }
 
-  function parseOptionValue(value) {
-    const [projectGid, sectionGid] = (value || '').split('/');
-    return { projectGid: projectGid || null, sectionGid: sectionGid || null };
+  function control(tag, id, attributes = {}) {
+    const element = Object.assign(document.createElement(tag), attributes);
+    if (id) element.id = id;
+    return element;
+  }
+
+  function searchInput(ariaLabel) {
+    const search = control('input', null, { type: 'search', className: 'aga-asana-search', placeholder: 'Rechercher…' });
+    search.setAttribute('aria-label', ariaLabel);
+    return search;
   }
 
   function buildPicker() {
     const wrapper = document.createElement('div');
     wrapper.className = PICKER_CLASS;
 
-    const row = document.createElement('div');
-    row.className = 'aga-asana-row';
-    const label = document.createElement('label');
-    label.textContent = 'Projet Asana';
-    const select = document.createElement('select');
-    select.id = 'aga-asana-project';
-    label.htmlFor = select.id;
-    row.append(label, select);
+    // Événement déjà lié : « Tâche liée : <nom> » (et « Marquer terminée »).
+    const linkedRow = document.createElement('div');
+    linkedRow.className = 'aga-asana-row aga-asana-linked-row';
+    linkedRow.hidden = true;
+    wrapper.append(linkedRow);
 
-    // 2e ligne : tâche parente (la tâche est alors créée en sous-tâche).
-    const parentRow = document.createElement('div');
-    parentRow.className = 'aga-asana-row aga-asana-parent-row';
-    parentRow.hidden = true;
-    const parentLabel = document.createElement('label');
-    parentLabel.textContent = 'Sous-tâche de';
-    const search = document.createElement('input');
-    search.type = 'search';
-    search.className = 'aga-asana-search';
-    search.placeholder = 'Rechercher…';
-    search.setAttribute('aria-label', 'Rechercher une tâche parente');
-    const parentSelect = document.createElement('select');
-    parentSelect.id = 'aga-asana-parent';
-    parentLabel.htmlFor = parentSelect.id;
-    parentRow.append(parentLabel, search, parentSelect);
-    wrapper.append(row, parentRow);
+    const projectSearch = searchInput('Rechercher un projet Asana');
+    const select = control('select', 'aga-asana-project');
+    addRow(wrapper, 'aga-asana-project-row', 'Projet Asana', projectSearch, select).hidden = false;
+    const sectionSelect = control('select', 'aga-asana-section');
+    addRow(wrapper, 'aga-asana-section-row', 'Section', sectionSelect);
+    // Tâche parente (la tâche est alors créée en sous-tâche).
+    const search = searchInput('Rechercher une tâche parente');
+    const parentSelect = control('select', 'aga-asana-parent');
+    addRow(wrapper, 'aga-asana-parent-row', 'Sous-tâche de', search, parentSelect);
+    const assigneeSelect = control('select', 'aga-asana-assignee');
+    addRow(wrapper, 'aga-asana-assignee-row', 'Responsable', assigneeSelect);
+    const estimateInput = control('input', 'aga-asana-estimate', { type: 'number', min: '0', max: '10000', step: '0.25', className: 'aga-asana-estimate' });
+    addRow(wrapper, 'aga-asana-estimate-row', 'Durée estimée (h)', estimateInput);
+    const prioritySelect = control('select', 'aga-asana-priority');
+    addRow(wrapper, 'aga-asana-priority-row', 'L&M Priorité', prioritySelect);
 
     // Les raccourcis clavier de Google Agenda ne doivent pas réagir à la liste.
-    for (const element of [select, search, parentSelect]) {
+    for (const element of [projectSearch, select, sectionSelect, search, parentSelect, assigneeSelect, estimateInput, prioritySelect]) {
       for (const type of ['keydown', 'keyup', 'keypress']) {
         element.addEventListener(type, (event) => event.stopPropagation());
       }
     }
     select.addEventListener('change', () => onProjectChange(select.value));
+    sectionSelect.addEventListener('change', () => onSectionChange(sectionSelect.value));
     parentSelect.addEventListener('change', () => onParentChange(parentSelect.value));
-    search.addEventListener('input', () => filterParentOptions(parentSelect, search.value));
+    projectSearch.addEventListener('input', () => filterOptions(select, projectSearch.value));
+    search.addEventListener('input', () => filterOptions(parentSelect, search.value));
+    assigneeSelect.addEventListener('change', () => onFieldChange('assignee', assigneeSelect.value === KEEP ? KEEP : assigneeSelect.value || null));
+    prioritySelect.addEventListener('change', () => onFieldChange('priority', prioritySelect.value === KEEP ? KEEP : prioritySelect.value || null));
+    // Vide : la durée de l'événement (nouvel événement) ou rien à changer (déjà lié).
+    estimateInput.addEventListener('input', () => {
+      const hours = estimateInput.valueAsNumber;
+      onFieldChange('estimate', Number.isFinite(hours) && hours >= 0 && hours <= 10000 ? hours : null, false);
+    });
+    estimateInput.addEventListener('change', () => { if (session?.kind === 'details') applyDetailsChoice(); });
     return wrapper;
   }
 
@@ -228,15 +254,19 @@
     options.push(...tasks.map((task) => new Option(task.name, task.gid)));
     select.replaceChildren(...options);
     select.value = session.parentGid || '';
-    filterParentOptions(select, row.querySelector('.aga-asana-search').value);
+    filterOptions(select, row.querySelector('.aga-asana-search').value);
   }
 
-  // Recherche : seules les tâches dont le nom contient le texte restent visibles.
-  function filterParentOptions(select, text) {
+  // Recherche : seules les options dont le nom contient le texte restent
+  // visibles (groupe d'espace masqué s'il n'en reste aucune).
+  function filterOptions(select, text) {
     const wanted = text.trim().toLocaleLowerCase('fr');
     for (const option of select.options) {
       option.hidden = Boolean(wanted) && option.value !== '' && option.value !== select.value
         && !option.textContent.toLocaleLowerCase('fr').includes(wanted);
+    }
+    for (const group of select.querySelectorAll('optgroup')) {
+      group.hidden = ![...group.children].some((option) => !option.hidden);
     }
   }
 
@@ -246,14 +276,20 @@
     if (session.kind === 'details') applyDetailsChoice();
   }
 
-  // Le projet, puis ses sections s'il en a au moins deux (une seule section :
-  // choisir le projet revient au même).
-  function projectOptions(project) {
-    const sections = project.sections?.length >= 2 ? project.sections : [];
-    return [
-      new Option(project.name, project.gid),
-      ...sections.map((section) => new Option(`${project.name} › ${section.name}`, optionValue(project.gid, section.gid))),
-    ];
+  function onSectionChange(value) {
+    if (!session) return;
+    Object.assign(session, { sectionGid: value || null, touched: true });
+    if (session.kind === 'details') applyDetailsChoice();
+  }
+
+  // Responsable, durée, priorité : seule une valeur changée par la personne est
+  // envoyée (« Inchangé » : plus rien à envoyer pour ce champ).
+  function onFieldChange(field, value, apply = true) {
+    if (!session) return;
+    if (value === KEEP) session.fieldsTouched.delete(field);
+    else session.fieldsTouched.add(field);
+    session.fields[field] = value === KEEP ? null : value;
+    if (apply && session.kind === 'details') applyDetailsChoice();
   }
 
   function fillPicker(select, state) {
@@ -263,7 +299,8 @@
     } else if (!state.asanaConnected || !state.googleConnected) {
       options.push(new Option('Connectez Asana et Google Agenda dans l’extension', ''));
     } else {
-      options.push(new Option('Aucun', ''));
+      // Jamais de projet présélectionné pour un nouvel événement.
+      options.push(new Option('Aucun – ne pas créer de tâche', ''));
       // Projet de la tâche liée absent de la liste (archivé…) : ajouté pour être affiché.
       const linked = session?.linked;
       if (linked && !state.projects.some((project) => project.gid === linked.projectGid)) {
@@ -276,22 +313,227 @@
           group.label = project.workspaceName;
           groups.set(project.workspaceGid, group);
         }
-        groups.get(project.workspaceGid).append(...projectOptions(project));
+        groups.get(project.workspaceGid).append(new Option(project.name, project.gid));
       }
       options.push(...groups.values());
     }
     select.replaceChildren(...options);
     select.disabled = !state || !state.asanaConnected || !state.googleConnected;
     select.title = session?.linked ? LINKED_TITLE : '';
-    showSessionChoice(select);
+    select.value = [...select.options].some((option) => option.value === session?.projectGid) ? session.projectGid : '';
+    filterOptions(select, session?.picker?.querySelector('.aga-asana-project-row .aga-asana-search')?.value || '');
     renderParentRow();
+    renderFields();
+    renderLinkedRow();
   }
 
-  // Choix de la session ; section absente de la liste : le projet seul est affiché.
-  function showSessionChoice(select) {
-    const values = new Set([...select.options].map((option) => option.value));
-    const wanted = [optionValue(session?.projectGid, session?.sectionGid), session?.projectGid || ''];
-    select.value = wanted.find((value) => values.has(value)) ?? '';
+  // --- Section, Responsable, Durée estimée, L&M Priorité --------------------
+
+  // Membres et options de priorité par projet (getPickerOptions), gardés pour
+  // la durée de la page. Renvoie la promesse de chargement.
+  const pickerOptionsCache = new Map();
+
+  function loadPickerOptions(projectGid) {
+    if (!pickerOptionsCache.has(projectGid)) {
+      const entry = {};
+      entry.promise = send('getPickerOptions', { projectGid }).then((value) => {
+        entry.value = value;
+      }, (error) => {
+        pickerOptionsCache.delete(projectGid);
+        reportError(`Responsables et priorités Asana indisponibles : ${error.message}`);
+      }).then(() => { if (session?.projectGid === projectGid) renderFields(); });
+      pickerOptionsCache.set(projectGid, entry);
+    }
+    return pickerOptionsCache.get(projectGid).promise;
+  }
+
+  function fillSelect(select, options, value) {
+    select.replaceChildren(...options);
+    select.value = [...select.options].some((option) => option.value === value) ? value : select.options[0]?.value ?? '';
+  }
+
+  // Champs affichés seulement quand un projet est choisi. Événement déjà lié :
+  // « Inchangé » tant que rien n'est choisi (aucune valeur préremplie).
+  function renderFields() {
+    const picker = session?.picker;
+    if (!picker) return;
+    const row = (name) => picker.querySelector(`.aga-asana-${name}-row`);
+    const show = Boolean(session.projectGid) && !picker.querySelector('#aga-asana-project').disabled;
+
+    const project = session.projectsState?.projects?.find((candidate) => candidate.gid === session.projectGid);
+    const sections = project?.sections?.length >= 2 ? project.sections : [];
+    row('section').hidden = !show || !sections.length;
+    if (!row('section').hidden) {
+      fillSelect(row('section').querySelector('select'),
+        [new Option('Aucune', ''), ...sections.map((section) => new Option(section.name, section.gid))], session.sectionGid || '');
+    }
+
+    const options = pickerOptionsCache.get(session.projectGid)?.value;
+    for (const name of ['assignee', 'estimate', 'priority']) row(name).hidden = !show || !options;
+    if (!options) return;
+    const { fields, fieldsTouched, linked } = session;
+    // Nouvel événement : la personne connectée par défaut.
+    if (!linked && !fieldsTouched.has('assignee')) fields.assignee = options.me.gid;
+    const keep = () => (linked ? [new Option('Inchangé', KEEP)] : []);
+    const shown = (field) => (fieldsTouched.has(field) ? fields[field] || '' : linked ? KEEP : fields[field] || '');
+    const members = options.members.some((member) => member.gid === options.me.gid) ? options.members : [options.me, ...options.members];
+    fillSelect(row('assignee').querySelector('select'),
+      [...keep(), new Option('Aucun responsable', ''), ...members.map((member) => new Option(member.name, member.gid))], shown('assignee'));
+    fillSelect(row('priority').querySelector('select'),
+      [...keep(), new Option('Aucune', ''), ...options.priorityOptions.map((option) => new Option(option.name, option.gid))], shown('priority'));
+    const estimate = row('estimate').querySelector('input');
+    estimate.placeholder = linked ? 'Inchangée' : '';
+    showEstimate();
+  }
+
+  // Durée non choisie : celle du rendez-vous lue dans l'éditeur (affichage
+  // seulement : sans choix, le moteur prend la durée de l'événement).
+  function showEstimate() {
+    const input = session?.picker?.querySelector('#aga-asana-estimate');
+    if (!input || input.closest('[hidden]')) return;
+    const { fields, fieldsTouched, linked } = session;
+    const hours = fieldsTouched.has('estimate') ? fields.estimate : linked ? null : readEventHours(session.root);
+    const value = typeof hours === 'number' ? String(hours) : '';
+    if (input.value !== value && (!fieldsTouched.has('estimate') || document.activeElement !== input)) input.value = value;
+  }
+
+  // Heure « 10:30 », « 10 h 30 », « 10 h », « 3pm ».
+  const TIME = String.raw`(\d{1,2})(?:\s?(?::|h)\s?(\d{2})?)?\s?([ap]\.?m\.?)?`;
+  function parseTime(hours, minutes, suffix) {
+    const h = Number(hours);
+    const s = suffix?.[0].toLowerCase() || null;
+    if (h > 23) return null;
+    return { minutes: (s ? h % 12 + (s === 'p' ? 12 : 0) : h) * 60 + Number(minutes || 0), suffix: s, hours: h };
+  }
+
+  // Durée en heures (2 décimales) du rendez-vous affiché : champs « Heure de
+  // début / de fin », sinon une plage « 10:00 – 11:30 » du texte. null si rien.
+  function readEventHours(root) {
+    if (!root) return null;
+    const read = (selector) => {
+      const element = root.querySelector(selector);
+      return element ? (element.value || element.textContent || '').trim() : '';
+    };
+    const start = read(S.startTimeInput);
+    const end = read(S.endTimeInput);
+    let match = start && end ? `${start} – ${end}`.match(new RegExp(`^${TIME} – ${TIME}$`, 'i')) : null;
+    if (!match) {
+      // Une plage sans « : », « h » ni am/pm (« 14 – 15 octobre ») n'est pas une heure.
+      const text = (root === document ? document.body : root).textContent.replace(/\s+/g, ' ');
+      match = [...text.matchAll(new RegExp(`${TIME} ?[–-] ?${TIME}`, 'gi'))].find((candidate) => /[:h]|[ap]\.?m/i.test(candidate[0]));
+    }
+    if (!match) return null;
+    const from = parseTime(match[1], match[2], match[3]);
+    const to = parseTime(match[4], match[5], match[6]);
+    if (!from || !to) return null;
+    // « 10 – 11am » : le début prend le suffixe de la fin (« 11 – 1pm » : 11 h).
+    let startMinutes = from.minutes;
+    if (!from.suffix && to.suffix) {
+      startMinutes = (from.hours % 12 + (to.suffix === 'p' ? 12 : 0)) * 60 + Number(match[2] || 0);
+      if (startMinutes > to.minutes) startMinutes -= 12 * 60;
+    }
+    let minutes = to.minutes - startMinutes;
+    if (minutes <= 0) minutes += 24 * 60;
+    return Math.round(minutes / 60 * 100) / 100;
+  }
+
+  // Valeurs à envoyer : seulement les champs changés ; pour une nouvelle tâche,
+  // le responsable affiché (la personne connectée par défaut) — jamais pour un
+  // événement dont la liaison n'est pas encore connue.
+  function taskFieldsPayload(current) {
+    const payload = {};
+    const { fields, fieldsTouched } = current;
+    const isNew = !current.linked && (!current.eventRef || current.linkChecked);
+    if (fieldsTouched.has('assignee') || (isNew && fields.assignee !== undefined)) payload.assigneeGid = fields.assignee ?? null;
+    if (fieldsTouched.has('estimate')) payload.estimateHours = fields.estimate ?? null;
+    if (fieldsTouched.has('priority')) payload.priorityOptionGid = fields.priority ?? null;
+    return payload;
+  }
+
+  // --- Tâche liée : nom, lien, « Marquer terminée » ------------------------
+
+  function asanaLink(url, text) {
+    const link = control('a', null, { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: text });
+    return link;
+  }
+
+  function isAsanaUrl(url) {
+    return typeof url === 'string' && url.startsWith('https://app.asana.com/');
+  }
+
+  function renderLinkedRow() {
+    const row = session?.picker?.querySelector('.aga-asana-linked-row');
+    if (!row) return;
+    const linked = session.linked;
+    row.hidden = !linked?.taskGid;
+    if (row.hidden) return;
+    const label = control('span', null, { className: 'aga-asana-linked-label', textContent: 'Tâche liée :' });
+    const name = isAsanaUrl(linked.taskUrl) ? asanaLink(linked.taskUrl, linked.taskName || 'Ouvrir dans Asana')
+      : control('span', null, { textContent: linked.taskName || '' });
+    const status = control('span', null, { className: 'aga-asana-linked-status' });
+    status.setAttribute('role', 'status');
+    const items = [label, name];
+    if (linked.completed) {
+      status.textContent = 'Terminée';
+    } else if (session.kind === 'details') {
+      const button = control('button', null, { type: 'button', className: 'aga-asana-complete', textContent: 'Marquer terminée' });
+      button.addEventListener('click', () => completeTask(button, status));
+      items.push(button);
+    }
+    row.replaceChildren(...items, status);
+  }
+
+  function completeTask(button, status) {
+    const current = session;
+    button.disabled = true;
+    status.textContent = '';
+    send('completeLinkedTask', { eventRef: current.eventRef }).then(() => {
+      if (current.linked) current.linked.completed = true;
+      button.remove();
+      status.textContent = 'Terminée';
+    }, (error) => {
+      button.disabled = false;
+      status.textContent = `Échec : ${error.message}`;
+    });
+  }
+
+  // --- Message après « Enregistrer » ----------------------------------------
+
+  // Jetons envoyés par cette page → vrai si la tâche était déjà liée.
+  const sentTokens = new Map();
+  const TOAST_MS = 6000;
+  let toast = null;
+  let toastTimer = null;
+
+  function showToast(text, url) {
+    if (!toast?.isConnected) {
+      toast = control('div', null, { className: 'aga-asana-toast' });
+      toast.setAttribute('role', 'status');
+      toast.hidden = true;
+      document.body.append(toast);
+    }
+    toast.replaceChildren(control('span', null, { textContent: text }), ...(isAsanaUrl(url) ? [asanaLink(url, 'Ouvrir dans Asana')] : []));
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; toast.replaceChildren(); }, TOAST_MS);
+  }
+
+  chrome.runtime.onMessage.addListener((message) => {
+    if (message?.type !== 'calendarSaveResult' || !sentTokens.has(message.token)) return;
+    const wasLinked = sentTokens.get(message.token);
+    sentTokens.delete(message.token);
+    if (message.ok) showToast(`${wasLinked ? 'Tâche mise à jour' : 'Tâche créée'} : ${message.taskName || ''}`, message.taskUrl);
+    else showToast(`Échec : ${message.error || 'erreur inconnue.'}`);
+  });
+
+  function sendSave(payload) {
+    sentTokens.set(payload.token, payload.linked);
+    return send('calendarEventSaved', payload).catch((error) => {
+      sentTokens.delete(payload.token);
+      showToast(`Échec : ${error.message}`);
+      reportError(`Envoi à Asana impossible : ${error.message}`);
+      throw error;
+    });
   }
 
   // Liste des projets gardée pour la durée de la page : affichée tout de suite
@@ -311,36 +553,44 @@
       if (!projectsCache) current.projectsState = { asanaConnected: false, googleConnected: false, projects: [] };
       reportError(`Liste des projets Asana indisponible : ${error.message}`);
     }
-    if (session === current && current.picker) fillPicker(current.picker.querySelector('select'), current.projectsState);
+    if (session === current && current.picker) fillPicker(current.picker.querySelector('#aga-asana-project'), current.projectsState);
   }
 
   // touched : choix fait par la personne, jamais remplacé par la présélection.
   function onProjectChange(value) {
     if (!session) return;
     const before = session.projectGid;
-    Object.assign(session, parseOptionValue(value), { touched: true });
-    // Autre projet : la tâche parente choisie n'en fait plus partie.
-    if (session.projectGid !== before) session.parentGid = null;
-    if (session.projectGid) loadParentTasks(session.projectGid);
+    Object.assign(session, { projectGid: value || null, touched: true });
+    // Autre projet : la section et la tâche parente choisies n'en font plus partie.
+    if (session.projectGid !== before) Object.assign(session, { sectionGid: null, parentGid: null });
+    if (session.projectGid) {
+      loadParentTasks(session.projectGid);
+      loadPickerOptions(session.projectGid);
+    }
     renderParentRow();
+    renderFields();
     if (session.kind === 'details') applyDetailsChoice();
   }
 
-  // Fenêtre de détail : le choix est envoyé aussitôt. « Aucun » ou le projet
-  // actuel : rien n'est envoyé (une tâche liée n'est jamais déliée).
-  function applyDetailsChoice() {
+  // Fenêtre de détail : le choix est envoyé aussitôt. « Aucun », ou le projet
+  // actuel sans autre changement : rien n'est envoyé (une tâche liée n'est
+  // jamais déliée).
+  async function applyDetailsChoice() {
     const current = session;
-    if (!current.projectGid || (current.linked && keepsLinkedTarget(current))) return;
+    if (!current.projectGid || (current.linked && keepsLinkedTarget(current) && !current.fieldsTouched.size)) return;
+    // Nouvelle tâche : le responsable par défaut (la personne connectée) d'abord.
+    if (!current.linked) await loadPickerOptions(current.projectGid);
+    if (session !== current) return;
+    if (!current.linked) renderFields();
     const target = {
       projectGid: current.projectGid,
-      sectionGid: current.parentGid ? null : current.sectionGid || null,
+      sectionGid: current.sectionGid || null,
       parentGid: current.parentGid || null,
     };
-    send('calendarEventSaved', {
+    sendSave({
       token: crypto.randomUUID(),
-      projectGid: target.projectGid,
-      sectionGid: target.sectionGid,
-      parentGid: target.parentGid,
+      ...target,
+      ...taskFieldsPayload(current),
       eventRef: current.eventRef,
       savedAt: Date.now(),
       linked: Boolean(current.linked),
@@ -348,10 +598,11 @@
       alreadySaved: true,
     }).then(() => {
       if (session !== current) return;
-      current.linked = { ...target, projectName: null, parentName: null };
-      const select = current.picker?.querySelector('select');
+      current.linked = { ...current.linked, ...target, projectName: null, parentName: null };
+      current.fieldsTouched.clear();
+      const select = current.picker?.querySelector('#aga-asana-project');
       if (select) select.title = 'Envoyé : la tâche est créée ou déplacée dans quelques secondes.';
-    }).catch((error) => reportError(`Envoi à Asana impossible : ${error.message}`));
+    }).catch(() => {});
   }
 
   // Événement existant : projet et section de sa tâche liée, s'il en a une. La
@@ -365,19 +616,28 @@
       reportError(`Lecture de la tâche liée à l’événement impossible : ${error.message}`);
       return;
     }
-    if (session !== current || !link?.linked || !link.projectGid) return;
+    if (session !== current) return;
+    current.linkChecked = true;
+    if (!link?.linked || !link.projectGid) return;
     current.linked = {
       projectGid: link.projectGid,
       sectionGid: link.sectionGid || null,
       projectName: link.projectName || null,
       parentGid: link.parentGid || null,
       parentName: link.parentName || null,
+      taskGid: link.taskGid || null,
+      taskName: link.taskName || null,
+      taskUrl: link.taskUrl || null,
+      completed: link.completed === true,
     };
     if (!current.touched) {
       Object.assign(current, { projectGid: link.projectGid, sectionGid: current.linked.sectionGid, parentGid: current.linked.parentGid });
     }
-    if (current.projectGid) loadParentTasks(current.projectGid);
-    if (current.picker) fillPicker(current.picker.querySelector('select'), current.projectsState);
+    if (current.projectGid) {
+      loadParentTasks(current.projectGid);
+      loadPickerOptions(current.projectGid);
+    }
+    if (current.picker) fillPicker(current.picker.querySelector('#aga-asana-project'), current.projectsState);
   }
 
   // --- Enregistrement ------------------------------------------------------
@@ -393,29 +653,34 @@
     if (!session?.projectGid || !session.picker?.isConnected) return;
     // Revérifié ici : l'onglet (Événement, Tâche…) peut avoir changé à l'instant.
     if (session.kind === 'details' || !isEventTypeSelected(session)) return;
-    // Tâche liée laissée dans son projet et sa section : rien à envoyer.
-    if (session.linked && keepsLinkedTarget(session)) return;
+    // Tâche liée laissée dans son projet et sa section, sans autre changement : rien à envoyer.
+    if (session.linked && keepsLinkedTarget(session) && !session.fieldsTouched.size) return;
     // Un même clic peut arriver deux fois (clic + Entrée) : on filtre.
     if (session.lastSentAt && Date.now() - session.lastSentAt < 2000) return;
     session.lastSentAt = Date.now();
     // Événement existant (eventRef) : le service worker lie la tâche ou la déplace.
-    send('calendarEventSaved', {
+    sendSave({
       token: session.token,
       projectGid: session.projectGid,
-      sectionGid: session.parentGid ? null : session.sectionGid || null,
+      sectionGid: session.sectionGid || null,
       parentGid: session.parentGid || null,
+      ...taskFieldsPayload(session),
       eventRef: session.eventRef,
       savedAt: Date.now(),
       // Tâche déjà liée : le service worker la déplace sans attendre Google.
       linked: Boolean(session.linked),
-    }).catch((error) => reportError(`Envoi à Asana impossible : ${error.message}`));
+    }).catch(() => {});
   }
 
   document.addEventListener('click', (event) => {
     try {
       if (!session?.projectGid || !extensionAlive()) return;
       const button = event.target.closest?.(S.clickable);
-      if (button && session.root.contains(button) && isSaveButton(button)) onSave();
+      if (!button || !session.root.contains(button)) return;
+      if (isSaveButton(button)) onSave();
+      else if (session.kind === 'dialog' && [button.textContent.trim(), button.getAttribute('aria-label')].some((text) => S.moreOptionsTexts.includes(text))) {
+        session.toMoreOptions = true;
+      }
     } catch (error) {
       reportError(`Détection de l’enregistrement : ${error.message}`);
     }
@@ -456,10 +721,12 @@
   // --- Boucle de détection -------------------------------------------------
 
   function endSession() {
-    // Seul un choix fait par la personne est reporté (jamais la présélection
-    // d'un événement lié).
-    if (session?.projectGid && session.touched) {
-      lastClosedSelection = { projectGid: session.projectGid, sectionGid: session.sectionGid, parentGid: session.parentGid, token: session.token, at: Date.now() };
+    // Seul un choix fait par la personne, puis « Autres options », est reporté
+    // (jamais la présélection d'un événement lié, ni une fenêtre fermée ou
+    // enregistrée : un nouvel événement n'a jamais de projet présélectionné).
+    if (session?.projectGid && session.touched && session.toMoreOptions) {
+      const { projectGid, sectionGid, parentGid, token, fields, fieldsTouched } = session;
+      lastClosedSelection = { projectGid, sectionGid, parentGid, token, fields, fieldsTouched, at: Date.now() };
     }
     session = null;
   }
@@ -477,13 +744,22 @@
       projectsState: null,
       // Tâche liée à l'événement ouvert : { projectGid, sectionGid, projectName }.
       linked: null,
+      // getEventLink a répondu (événement existant) : liaison connue.
+      linkChecked: false,
       touched: false,
+      // Responsable (assignee), durée (estimate), priorité (priority) ; seuls
+      // les champs de fieldsTouched sont envoyés (sauf responsable d'une nouvelle tâche).
+      fields: {},
+      fieldsTouched: new Set(),
+      toMoreOptions: false,
     };
     const carried = lastClosedSelection;
     lastClosedSelection = null;
     if (editor.kind === 'page' && !editor.eventRef && carried && Date.now() - carried.at < CARRY_OVER_MS) {
-      Object.assign(session, { projectGid: carried.projectGid, sectionGid: carried.sectionGid, parentGid: carried.parentGid || null, token: carried.token, touched: true });
-      loadParentTasks(carried.projectGid);
+      const { projectGid, sectionGid, parentGid, token, fields, fieldsTouched } = carried;
+      Object.assign(session, { projectGid, sectionGid, parentGid: parentGid || null, token, fields, fieldsTouched, touched: true });
+      loadParentTasks(projectGid);
+      loadPickerOptions(projectGid);
     } else if (editor.kind === 'details') {
       // Événement déjà enregistré : rien à préparer.
     } else {
@@ -525,9 +801,11 @@
       }
       session.picker = session.picker || buildPicker();
       point.parent.insertBefore(session.picker, point.before);
-      fillPicker(session.picker.querySelector('select'), session.projectsState);
+      fillPicker(session.picker.querySelector('#aga-asana-project'), session.projectsState);
     }
     session.picker.hidden = !isEventTypeSelected(editor);
+    // Heures du rendez-vous modifiées : durée affichée suivie (si non choisie).
+    if (!session.picker.hidden) showEstimate();
   }
 
   // Un éditeur incomplet n'est signalé qu'après REPORT_DELAY_MS (le temps qu'il
