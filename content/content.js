@@ -182,6 +182,10 @@
     kindSelect.addEventListener('change', () => onKindChange(kindSelect.value));
     parentSelect.addEventListener('change', () => onParentChange(parentSelect.value));
     projectSearch.addEventListener('input', () => filterOptions(select, projectSearch.value));
+    // Préparation dès la première interaction avec la liste : un enregistrement très rapide est quand même reconnu.
+    for (const element of [select, projectSearch]) {
+      for (const type of ['focus', 'pointerdown']) element.addEventListener(type, () => { if (session) prepareSave(session); });
+    }
     search.addEventListener('input', () => filterOptions(parentSelect, search.value));
     assigneeSelect.addEventListener('change', () => onFieldChange('assignee', assigneeSelect.value === KEEP ? KEEP : assigneeSelect.value || null));
     prioritySelect.addEventListener('change', () => onFieldChange('priority', prioritySelect.value === KEEP ? KEEP : prioritySelect.value || null));
@@ -617,6 +621,8 @@
   async function applyDetailsChoice() {
     const current = session;
     if (!current.projectGid) return;
+    // « Sous-tâche » sans parente : rien n'est envoyé (une sous-tâche liée n'est pas détachée).
+    if (current.asSubtask && !current.parentGid) return showToast('Choisissez une tâche parente.');
     // Nouvelle tâche : le responsable par défaut (la personne connectée) d'abord.
     if (!current.linked) await loadPickerOptions(current.projectGid);
     // Vérifié après l'attente : un choix fait pendant le chargement a pu partir avec un envoi précédent.
@@ -689,7 +695,7 @@
     if (current.picker) fillPicker(current.picker.querySelector('#aga-asana-project'), current.projectsState);
   }
 
-  // Au premier projet choisi (ou présélectionné), le service worker note l'état
+  // À la première interaction avec la liste des projets (ou au projet présélectionné), le service worker note l'état
   // actuel (événements existants, ou date de modification de l'événement
   // ouvert) pour reconnaître ensuite l'enregistrement, même très rapide.
   // « Aucun » : rien à préparer. Fenêtre de détail : événement déjà enregistré.
@@ -713,6 +719,7 @@
     if (!session?.projectGid || !session.picker?.isConnected) return;
     // Revérifié ici : l'onglet (Événement, Tâche…) peut avoir changé à l'instant.
     if (session.kind === 'details' || !isEventTypeSelected(session)) return;
+    if (session.asSubtask && !session.parentGid) return showToast('Choisissez une tâche parente : aucune tâche créée.');
     // Tâche liée laissée dans son projet et sa section, sans autre changement : rien à envoyer.
     if (session.linked && keepsLinkedTarget(session) && !session.fieldsTouched.size) return;
     // Un même clic peut arriver deux fois (clic + Entrée) : on filtre.

@@ -661,6 +661,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
   if (!pair || pair.eventId !== eventId) {
     // Paire découverte dans un projet coché (créée ailleurs) : pas encore d'état commun.
     pair = { eventId, calendarId: null, projectGid: candidate.projectGid ?? pair?.projectGid ?? null, synced: null };
+    // Sous-tâche hors projet (R6) : parentGid lui vaut son abonnement webhook par tâche (server/src/webhooks.js).
+    if (!(task.memberships || []).length && task.parent?.gid) pair.parentGid = task.parent.gid;
     pairs[taskGid] = pair;
   }
   pair.name = task.name;
@@ -783,13 +785,14 @@ async function syncPair(taskGid, candidate, pairs, context) {
   // commun → le nouveau est invité, l'ancien retiré seulement si l'extension
   // l'avait ajouté. Sans état connu (paire plus ancienne) : mémorisé sans rien écrire.
   const guest = pair.origin === 'asana' ? await assigneeGuestEmail(task) : undefined;
+  let nextInvited;
   if (guest !== undefined && previous?.guest !== undefined && guest !== previous.guest) {
     const sameEmail = (attendee, email) => Boolean(email) && attendee.email?.toLowerCase() === email;
     const attendees = (event.attendees || []).filter((attendee) => !sameEmail(attendee, pair.invitedEmail));
     const add = guest && !attendees.some((attendee) => sameEmail(attendee, guest));
     if (add) attendees.push({ email: guest });
     if (add || attendees.length !== (event.attendees || []).length) patch.attendees = attendees;
-    pair.invitedEmail = add ? guest : null;
+    nextInvited = add ? guest : null;
   }
   if (Object.keys(patch).length) {
     // Invité ajouté ou retiré : prévenu selon la liste avant et après.
@@ -799,6 +802,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
       query: { sendUpdates: Object.keys(patch).every((name) => name === 'colorId') ? 'none' : await sendUpdatesFor(notified, calendarId) },
       body: patch,
     });
+    // Écrit seulement après le PATCH réussi : sinon l'ancien invité reste reconnu comme ajouté par l'extension.
+    if (nextInvited !== undefined) pair.invitedEmail = nextInvited;
     updates++;
   }
 

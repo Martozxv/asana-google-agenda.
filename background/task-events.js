@@ -168,10 +168,20 @@ async function createEventForTask(taskGid, projectGid, pairs) {
         : {}),
       extendedProperties: { private: { asanaTaskId: task.gid } },
     };
-    const event = await googleRequest('POST', `/calendars/${encodeURIComponent(calendarId)}/events`, {
-      query: { sendUpdates: await sendUpdatesFor(eventBody, calendarId), ...(eventBody.conferenceData ? { conferenceDataVersion: 1 } : {}) },
-      body: eventBody,
-    });
+    const sendUpdates = await sendUpdatesFor(eventBody, calendarId);
+    const path = `/calendars/${encodeURIComponent(calendarId)}/events`;
+    let event;
+    try {
+      event = await googleRequest('POST', path, {
+        query: { sendUpdates, ...(eventBody.conferenceData ? { conferenceDataVersion: 1 } : {}) },
+        body: eventBody,
+      });
+    } catch (error) {
+      if (error.status !== 400 || !eventBody.conferenceData) throw error;
+      // Agenda qui refuse Google Meet : une seule nouvelle tentative, sans visio.
+      delete eventBody.conferenceData;
+      event = await googleRequest('POST', path, { query: { sendUpdates }, body: eventBody });
+    }
     found = { event, calendarId };
   }
   // shortcut: lien Meet encore « en préparation » dans la réponse de Google : pas de ligne Visio, à relire au passage suivant si cela arrive en vrai.
