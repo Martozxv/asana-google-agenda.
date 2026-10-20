@@ -19,8 +19,8 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | Demande | État | Explication |
 |---|---|---|
 | Projet Asana avec recherche | Fait | Un champ « Rechercher un projet Asana » filtre la liste. |
-| Projets récents en haut | Non fait | Coupe validée : la recherche suffit à retrouver un projet. |
-| Créer comme : Tâche ou Sous-tâche de… | Non fait | Coupe validée : la liste « Sous-tâche de » fait déjà ce choix (vide = tâche, une tâche choisie = sous-tâche). |
+| Projets récents en haut | Fait | Groupe « Récents » en tête de la liste « Projet Asana » : les 5 derniers projets enregistrés avec succès depuis cet ordinateur, en plus de la recherche ; jamais présélectionnés. |
+| Créer comme : Tâche ou Sous-tâche de… | Fait | Liste « Créer comme » (Tâche / Sous-tâche) ; « Sous-tâche de » n'apparaît qu'avec « Sous-tâche ». Revenir à « Tâche » retire la tâche parente. Événement lié à une sous-tâche : « Sous-tâche » déjà choisi. Le choix suit « Autres options ». |
 | Sous-tâche de : recherche limitée au projet | Fait | Liste des tâches ouvertes du projet choisi, avec recherche. |
 | Responsable (membres de l'espace, vous par défaut) | Fait | « Aucun responsable » possible. |
 | Durée estimée préremplie, modifiable | Fait | Préremplie avec la durée du rendez-vous, en heures. |
@@ -89,7 +89,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | Demande | État | Explication |
 |---|---|---|
 | Aucun doublon (GCAL-ID) | Fait | Liaison uniquement par identifiant, jamais par titre. |
-| Rendez-vous du téléphone et invitations : les repérer dans « Melanie travail » et proposer une tâche | Non fait | Coupe validée : en cliquant sur n'importe quel événement dans Google Agenda, la fenêtre de détail propose déjà « Projet Asana » pour créer la tâche. |
+| Rendez-vous du téléphone et invitations : les repérer dans « Melanie travail » et proposer une tâche | Fait | Section « Rendez-vous sans tâche » de la popup : réglage « Agenda des rendez-vous » (« Melanie travail » par défaut) et liste des événements des 14 prochains jours sans tâche, avec un lien « Ouvrir dans Google Agenda » où la fenêtre de l'événement propose « Projet Asana ». Lue à l'ouverture de la popup. |
 | Journal des erreurs | Fait | « Dernières erreurs » dans la popup. |
 | Courriel d'avertissement | Non fait | Il faudrait une permission Gmail ou un service de courriel externe ; les erreurs restent visibles dans la popup. |
 | OAuth, aucune clé dans le code | Fait | Comme avant. |

@@ -344,3 +344,17 @@ button:disabled {
   color: var(--danger);
   word-break: break-word;
 }
+
+.appointments .message {
+  display: block;
+  color: var(--fg);
+}
+
+.secret select {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}

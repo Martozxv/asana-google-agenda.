@@ -75,10 +75,28 @@
       <input id="remove-unscheduled" type="checkbox">
       Retirer l’événement de l’agenda quand l’heure ou l’agenda est retiré dans Asana
     </label>
+    <label class="auto-projects">
+      <input id="add-meet" type="checkbox">
+      Ajouter un lien Google Meet aux rendez-vous créés depuis Asana
+    </label>
+    <label class="auto-projects">
+      <input id="fill-actual-time" type="checkbox">
+      Remplir « Temps effectif » avec la durée réelle après le rendez-vous
+    </label>
     <div id="broken-block" hidden>
       <h3>Éléments liés supprimés</h3>
       <ul id="broken-pairs" class="errors"></ul>
     </div>
+  </section>
+
+  <section>
+    <h2>Rendez-vous sans tâche</h2>
+    <div class="secret">
+      <label for="appointments-calendar">Agenda des rendez-vous</label>
+      <select id="appointments-calendar"></select>
+    </div>
+    <p class="hint small">Événements des 14 prochains jours sans tâche Asana. Dans Google Agenda, la fenêtre de l’événement propose « Projet Asana » pour en créer une.</p>
+    <ul id="appointments" class="errors appointments"></ul>
   </section>
 
   <section>

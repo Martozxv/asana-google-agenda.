@@ -1,8 +1,9 @@
 // Google Agenda : champs « Projet Asana » dans la fenêtre rapide de création,
 // la page complète d'édition et la fenêtre de détail d'un événement. Projet
-// (avec recherche ; « Aucun – ne pas créer de tâche » par défaut), puis, une
-// fois un projet choisi : Section (projets à 2 sections ou plus), Sous-tâche de,
-// Responsable, Durée estimée, L&M Priorité. À l'enregistrement, le service
+// (avec recherche et 5 projets « Récents » en tête ; « Aucun – ne pas créer de
+// tâche » par défaut), puis, une fois un projet choisi : Section (projets à 2
+// sections ou plus), Créer comme (Tâche / Sous-tâche, avec alors « Sous-tâche
+// de »), Responsable, Durée estimée, L&M Priorité. À l'enregistrement, le service
 // worker crée la tâche et renvoie le résultat (message « Tâche créée » dans la
 // page). Événement existant déjà lié (page complète, ou fenêtre de détail où le
 // choix s'applique aussitôt) : « Tâche liée : <nom> » ; un autre projet déplace
@@ -186,6 +187,9 @@
     addRow(wrapper, 'aga-asana-project-row', 'Projet Asana', projectSearch, select).hidden = false;
     const sectionSelect = control('select', 'aga-asana-section');
     addRow(wrapper, 'aga-asana-section-row', 'Section', sectionSelect);
+    const kindSelect = control('select', 'aga-asana-kind');
+    kindSelect.append(new Option('Tâche', 'task'), new Option('Sous-tâche', 'subtask'));
+    addRow(wrapper, 'aga-asana-kind-row', 'Créer comme', kindSelect);
     // Tâche parente (la tâche est alors créée en sous-tâche).
     const search = searchInput('Rechercher une tâche parente');
     const parentSelect = control('select', 'aga-asana-parent');
@@ -198,13 +202,14 @@
     addRow(wrapper, 'aga-asana-priority-row', 'L&M Priorité', prioritySelect);
 
     // Les raccourcis clavier de Google Agenda ne doivent pas réagir à la liste.
-    for (const element of [projectSearch, select, sectionSelect, search, parentSelect, assigneeSelect, estimateInput, prioritySelect]) {
+    for (const element of [projectSearch, select, sectionSelect, kindSelect, search, parentSelect, assigneeSelect, estimateInput, prioritySelect]) {
       for (const type of ['keydown', 'keyup', 'keypress']) {
         element.addEventListener(type, (event) => event.stopPropagation());
       }
     }
     select.addEventListener('change', () => onProjectChange(select.value));
     sectionSelect.addEventListener('change', () => onSectionChange(sectionSelect.value));
+    kindSelect.addEventListener('change', () => onKindChange(kindSelect.value));
     parentSelect.addEventListener('change', () => onParentChange(parentSelect.value));
     projectSearch.addEventListener('input', () => filterOptions(select, projectSearch.value));
     search.addEventListener('input', () => filterOptions(parentSelect, search.value));
@@ -244,12 +249,16 @@
     const row = session?.picker?.querySelector('.aga-asana-parent-row');
     if (!row) return;
     const projectSelect = session.picker.querySelector('#aga-asana-project');
-    row.hidden = !session.projectGid || projectSelect.disabled;
+    const kindRow = session.picker.querySelector('.aga-asana-kind-row');
+    kindRow.hidden = !session.projectGid || projectSelect.disabled;
+    kindRow.querySelector('select').value = session.asSubtask ? 'subtask' : 'task';
+    // « Sous-tâche de » seulement avec « Créer comme : Sous-tâche ».
+    row.hidden = kindRow.hidden || !session.asSubtask;
     if (row.hidden) return;
     const select = row.querySelector('select');
     const cached = parentTasksCache.get(session.projectGid);
     const tasks = cached?.tasks || [];
-    const options = [new Option(cached?.tasks ? 'Aucune (tâche normale)' : 'Chargement…', '')];
+    const options = [new Option(cached?.tasks ? 'Choisir une tâche parente' : 'Chargement…', '')];
     const linked = session.linked;
     if (session.parentGid && !tasks.some((task) => task.gid === session.parentGid)) {
       const name = linked?.parentGid === session.parentGid && linked.parentName ? linked.parentName : 'Tâche parente actuelle';
@@ -278,6 +287,16 @@
     if (!session) return;
     Object.assign(session, { parentGid: value || null, touched: true });
     if (session.kind === 'details') applyDetailsChoice();
+  }
+
+  // Retour à « Tâche » : plus de tâche parente (une sous-tâche liée redevient une tâche).
+  function onKindChange(value) {
+    if (!session) return;
+    session.asSubtask = value === 'subtask';
+    const hadParent = !session.asSubtask && Boolean(session.parentGid);
+    if (hadParent) Object.assign(session, { parentGid: null, touched: true });
+    renderParentRow();
+    if (hadParent && session.kind === 'details') applyDetailsChoice();
   }
 
   function onSectionChange(value) {
@@ -309,6 +328,14 @@
       const linked = session?.linked;
       if (linked?.projectGid && !state.projects.some((project) => project.gid === linked.projectGid)) {
         options.push(new Option(linked.projectName || 'Projet actuel', linked.projectGid));
+      }
+      // Récents : listés en tête (en plus de leur espace), jamais présélectionnés.
+      const recent = recentProjectGids.map((gid) => state.projects.find((project) => project.gid === gid)).filter(Boolean);
+      if (recent.length) {
+        const group = document.createElement('optgroup');
+        group.label = 'Récents';
+        group.append(...recent.map((project) => new Option(project.name, project.gid)));
+        options.push(group);
       }
       const groups = new Map();
       for (const project of state.projects) {
@@ -507,8 +534,29 @@
 
   // --- Message après « Enregistrer » ----------------------------------------
 
-  // Jetons envoyés par cette page → vrai si la tâche était déjà liée.
+  // Jetons envoyés par cette page → { linked (tâche déjà liée), projectGid }.
   const sentTokens = new Map();
+
+  // R2 : 5 derniers projets enregistrés avec succès (chrome.storage.local, relus
+  // à chaque ouverture d'éditeur : un autre onglet a pu les changer).
+  const RECENT_KEY = 'recentProjectGids';
+  let recentProjectGids = [];
+
+  function loadRecentProjects() {
+    chrome.storage.local.get(RECENT_KEY).then((data) => {
+      recentProjectGids = Array.isArray(data[RECENT_KEY]) ? data[RECENT_KEY] : [];
+      if (session?.picker && session.projectsState) fillPicker(session.picker.querySelector('#aga-asana-project'), session.projectsState);
+    }).catch(() => {});
+  }
+
+  function rememberProject(projectGid) {
+    if (!projectGid) return;
+    chrome.storage.local.get(RECENT_KEY).then((data) => {
+      const gids = Array.isArray(data[RECENT_KEY]) ? data[RECENT_KEY] : [];
+      recentProjectGids = [projectGid, ...gids.filter((gid) => gid !== projectGid)].slice(0, 5);
+      return chrome.storage.local.set({ [RECENT_KEY]: recentProjectGids });
+    }).catch(() => {});
+  }
   const TOAST_MS = 6000;
   let toast = null;
   let toastTimer = null;
@@ -528,14 +576,15 @@
 
   chrome.runtime.onMessage.addListener((message) => {
     if (message?.type !== 'calendarSaveResult' || !sentTokens.has(message.token)) return;
-    const wasLinked = sentTokens.get(message.token);
+    const { linked: wasLinked, projectGid } = sentTokens.get(message.token);
     sentTokens.delete(message.token);
+    if (message.ok) rememberProject(projectGid);
     if (message.ok) showToast(`${wasLinked ? 'Tâche mise à jour' : 'Tâche créée'} : ${message.taskName || ''}`, message.taskUrl);
     else showToast(`Échec : ${message.error || 'erreur inconnue.'}`);
   });
 
   function sendSave(payload) {
-    sentTokens.set(payload.token, payload.linked);
+    sentTokens.set(payload.token, { linked: payload.linked, projectGid: payload.projectGid });
     return send('calendarEventSaved', payload).catch((error) => {
       sentTokens.delete(payload.token);
       showToast(`Échec : ${error.message}`);
@@ -645,7 +694,7 @@
       completed: link.completed === true,
     };
     if (!current.touched && link.projectGid) {
-      Object.assign(current, { projectGid: link.projectGid, sectionGid: current.linked.sectionGid, parentGid: current.linked.parentGid });
+      Object.assign(current, { projectGid: link.projectGid, sectionGid: current.linked.sectionGid, parentGid: current.linked.parentGid, asSubtask: Boolean(current.linked.parentGid) });
     }
     if (current.projectGid) {
       loadParentTasks(current.projectGid);
@@ -739,8 +788,8 @@
     // (jamais la présélection d'un événement lié, ni une fenêtre fermée ou
     // enregistrée : un nouvel événement n'a jamais de projet présélectionné).
     if (session?.projectGid && session.touched && session.toMoreOptions) {
-      const { projectGid, sectionGid, parentGid, token, fields, fieldsTouched } = session;
-      lastClosedSelection = { projectGid, sectionGid, parentGid, token, fields, fieldsTouched, at: Date.now() };
+      const { projectGid, sectionGid, parentGid, asSubtask, token, fields, fieldsTouched } = session;
+      lastClosedSelection = { projectGid, sectionGid, parentGid, asSubtask, token, fields, fieldsTouched, at: Date.now() };
     }
     session = null;
   }
@@ -754,6 +803,8 @@
       sectionGid: null,
       // Tâche parente choisie (« Sous-tâche de ») : la tâche est une sous-tâche.
       parentGid: null,
+      // « Créer comme : Sous-tâche » (la liste « Sous-tâche de » est alors affichée).
+      asSubtask: false,
       token: null,
       projectsState: null,
       // Tâche liée à l'événement ouvert : { projectGid, sectionGid, projectName }.
@@ -770,8 +821,8 @@
     const carried = lastClosedSelection;
     lastClosedSelection = null;
     if (editor.kind === 'page' && !editor.eventRef && carried && Date.now() - carried.at < CARRY_OVER_MS) {
-      const { projectGid, sectionGid, parentGid, token, fields, fieldsTouched } = carried;
-      Object.assign(session, { projectGid, sectionGid, parentGid: parentGid || null, token, fields, fieldsTouched, touched: true });
+      const { projectGid, sectionGid, parentGid, asSubtask, token, fields, fieldsTouched } = carried;
+      Object.assign(session, { projectGid, sectionGid, parentGid: parentGid || null, asSubtask, token, fields, fieldsTouched, touched: true });
       loadParentTasks(projectGid);
       loadPickerOptions(projectGid);
     } else if (editor.kind === 'details') {
@@ -785,6 +836,7 @@
         reportError(`Préparation de la tâche Asana impossible : ${error.message}`));
     }
     if (session.eventRef) loadEventLink();
+    loadRecentProjects();
     loadProjects();
   }
 

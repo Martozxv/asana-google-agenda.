@@ -14,6 +14,9 @@ const STORAGE_KEYS = [
   'syncedProjects',
   'autoAgendaMyProjects',
   'removeEventWhenUnscheduled',
+  'addMeetToAsanaEvents',
+  'fillActualTime',
+  'appointmentsCalendarId',
   'excludedCalendars',
   'agendaFieldPending',
   'cacheRefreshedAt',
@@ -91,7 +94,7 @@ function serverStateOf(local) {
 const SERVER_OWNED_KEYS = [
   'googleConnected', 'googleAccount', 'googleCalendars', 'asanaAuth', 'asanaAccount', 'asanaProjects',
   'syncedProjects', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled', 'excludedCalendars', 'agendaFieldPending', 'cacheRefreshedAt',
-  'lastSync', 'pairs',
+  'addMeetToAsanaEvents', 'fillActualTime', 'appointmentsCalendarId', 'lastSync', 'pairs',
 ];
 
 function withServerView(local) {
@@ -332,6 +335,69 @@ function renderErrors(data) {
   }));
 }
 
+// R5 « Rendez-vous sans tâche » : lu une fois à l'ouverture (et après un
+// changement d'agenda), jamais en boucle. null : pas encore lu.
+let appointments = null;
+const APPOINTMENT_DATE_TIME = new Intl.DateTimeFormat('fr-CA', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Toronto' });
+// Journée entière (AAAA-MM-JJ) : lue en UTC pour ne pas changer de jour.
+const APPOINTMENT_DATE = new Intl.DateTimeFormat('fr-CA', { dateStyle: 'medium', timeZone: 'UTC' });
+
+function formatAppointmentStart(start) {
+  if (!start) return '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(start) ? APPOINTMENT_DATE.format(new Date(`${start}T00:00:00Z`)) : APPOINTMENT_DATE_TIME.format(new Date(start));
+}
+
+function hintItem(text) {
+  const item = document.createElement('li');
+  item.className = 'hint';
+  item.textContent = text;
+  return item;
+}
+
+function renderAppointments(data) {
+  const select = document.getElementById('appointments-calendar');
+  const calendars = data.googleConnected === true ? data.googleCalendars || [] : [];
+  // Pendant une relecture : le choix affiché est gardé.
+  const chosen = appointments ? appointments.calendarId || '' : select.value;
+  select.replaceChildren(new Option('Par défaut (« Melanie travail »)', ''), ...calendars.map((calendar) => new Option(calendar.name, calendar.id)));
+  select.value = calendars.some((calendar) => calendar.id === chosen) ? chosen : '';
+  select.disabled = !calendars.length;
+  const list = document.getElementById('appointments');
+  if (!calendars.length) return list.replaceChildren(hintItem('Connectez Google Agenda pour voir les rendez-vous.'));
+  if (!appointments) return list.replaceChildren(hintItem('Chargement…'));
+  if (appointments.error) return list.replaceChildren(hintItem(`Liste indisponible : ${appointments.error}`));
+  if (!appointments.calendarId) return list.replaceChildren(hintItem('Choisissez l’agenda des rendez-vous.'));
+  if (!appointments.items.length) return list.replaceChildren(hintItem('Aucun rendez-vous sans tâche dans les 14 prochains jours.'));
+  list.replaceChildren(...appointments.items.map((event) => {
+    const item = document.createElement('li');
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = formatAppointmentStart(event.start);
+    const title = document.createElement('span');
+    title.className = 'message';
+    title.textContent = event.summary || '(Sans titre)';
+    item.append(meta, title);
+    if (typeof event.htmlLink === 'string' && event.htmlLink.startsWith('https://calendar.google.com/')) {
+      const link = document.createElement('a');
+      link.href = event.htmlLink;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Ouvrir dans Google Agenda';
+      item.append(link);
+    }
+    return item;
+  }));
+}
+
+async function loadAppointments() {
+  try {
+    appointments = await send('getUnlinkedAppointments', {});
+  } catch (error) {
+    appointments = { error: error.message };
+  }
+  renderAppointments(serverInfo ? withServerView(stored) : stored);
+}
+
 // Clés dont dépend chaque partie de la popup : une mise à jour ne redessine
 // que ce qui la concerne (sinon une liste ouverte se refermerait).
 const PROJECT_KEYS = ['asanaAuth', 'asanaProjects', 'syncedProjects'];
@@ -393,9 +459,12 @@ async function render(changedKeys) {
   autoProjects.checked = data.autoAgendaMyProjects !== false;
   autoProjects.disabled = !data.asanaAuth;
   document.getElementById('remove-unscheduled').checked = data.removeEventWhenUnscheduled === true;
+  document.getElementById('add-meet').checked = data.addMeetToAsanaEvents === true;
+  document.getElementById('fill-actual-time').checked = data.fillActualTime === true;
   if (touches(PENDING_KEYS)) renderAgendaPending(data);
   if (touches(PROJECT_KEYS)) renderProjects(data);
   if (touches(CALENDAR_KEYS)) renderCalendars(data);
+  if (touches(CALENDAR_KEYS)) renderAppointments(data);
   renderCacheInfo(data);
   renderLastSync(data);
   renderErrors(data);
@@ -532,6 +601,26 @@ document.getElementById('remove-unscheduled').addEventListener('change', (event)
   send('setRemoveEventWhenUnscheduled', { enabled: event.currentTarget.checked }).catch(() => render());
 });
 
+document.getElementById('add-meet').addEventListener('change', (event) => {
+  send('setAddMeetToAsanaEvents', { enabled: event.currentTarget.checked }).catch(() => render());
+});
+
+document.getElementById('fill-actual-time').addEventListener('change', (event) => {
+  send('setFillActualTime', { enabled: event.currentTarget.checked }).catch(() => render());
+});
+
+document.getElementById('appointments-calendar').addEventListener('change', async (event) => {
+  const calendarId = event.currentTarget.value || null;
+  appointments = null;
+  renderAppointments(serverInfo ? withServerView(stored) : stored);
+  try {
+    await send('setAppointmentsCalendar', { calendarId });
+  } catch (error) {
+    // Déjà journalisée ; la liste relue montre l'agenda gardé.
+  }
+  await loadAppointments();
+});
+
 document.getElementById('projects').addEventListener('change', () => {
   const projectGids = [...document.querySelectorAll('#projects input:checked')].map((input) => input.value);
   send('setSyncedProjects', { projectGids }).catch(() => render());
@@ -598,4 +687,5 @@ chrome.storage.onChanged.addListener((changes, area) => {
   // (un clic déjà fait dans une liste n'est pas annulé).
   if (JSON.stringify(serverInfo) !== shownServer) await render();
   else if (JSON.stringify(configProblems) !== shownProblems) await render([]);
+  await loadAppointments();
 })();
