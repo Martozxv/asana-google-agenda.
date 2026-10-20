@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 // Ordre de chargement identique à importScripts() dans background.js.
 const ENGINE_FILES = [
-  'log', 'google', 'asana', 'cache', 'agenda-field', 'calendar-tasks', 'task-events', 'asana-page', 'sync', 'actions',
+  'log', 'fields', 'google', 'asana', 'cache', 'agenda-field', 'calendar-tasks', 'task-events', 'asana-page', 'sync', 'actions',
 ];
 
 // Fonctions du moteur utilisées par le serveur (server/src/*.js).

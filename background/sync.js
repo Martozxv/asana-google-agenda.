@@ -2,13 +2,15 @@
 // faite dans Google Agenda :
 // - tâches des projets cochés avec « Agenda » et sans GCAL-ID → événement créé (task-events.js) ;
 // Puis, pour les paires déjà liées seulement :
-// - date de début de l'événement ↔ échéance de la tâche, dans les deux sens ;
+// - heures : début et fin de l'événement ↔ start_at, due_at et « Durée estimé »
+//   de la tâche, dans les deux sens (règles D1, voir « Heures » plus bas) ;
 // - valeur « Agenda » d'une tâche liée modifiée → événement déplacé (events.move) ;
 // - nom, description et état « terminée » de la tâche → titre et description
 //   de l'événement (Asana → Google uniquement) ;
-// - durée de l'événement → champ numérique « Durée » de la tâche, en heures,
-//   quand elle change dans Google (Google → Asana uniquement) ;
-// - élément lié supprimé d'un côté → commentaire (Asana) ou note (Google), signalé dans la popup.
+// - événement supprimé → la tâche reste, sans dates, sans « Agenda » ni ligne
+//   GCAL-ID, avec un commentaire daté (D3) ; tâche supprimée → note dans l'événement ;
+// - réglage removeEventWhenUnscheduled (popup, désactivé par défaut) : heure ou
+//   « Agenda » retiré dans Asana → événement retiré de l'agenda (D4).
 // - tâches à déplacer (série liée passée à un autre projet ou une autre
 //   section depuis Google Agenda, file pendingTaskMoves, calendar-tasks.js) ;
 // - séries liées (calendar-tasks.js) : tâches des occurrences qui entrent dans
@@ -26,9 +28,11 @@
 // Stockage (chrome.storage.local) :
 //   pairs { [taskGid]: { eventId, calendarId, projectGid, workspaceGid, name,
 //                        sectionGid? (section choisie depuis Google Agenda),
-//                        synced: { date, agendaOptionGid, name, completed, notesHash, duration } | null,
-//                        (dernier état commun ; name/completed/notesHash/duration absents = à mémoriser ;
-//                        duration : durée de l'événement en minutes, null pour toute la journée)
+//                        synced: { date, agendaOptionGid, name, completed, notesHash, estimate } | null,
+//                        (dernier état commun ; name/completed/notesHash absents = à mémoriser ;
+//                        date : timesKey, « dateTime:<début>/<fin> » ou « date:<jour> » (ancienne
+//                        forme « dateTime:<début> » : paire d'avant la 1.9) ;
+//                        estimate : « Durée estimé » de la tâche en heures, null si vide, absent = inconnu)
 //                        seriesId?, originalStart? (occurrence : série et début d'origine),
 //                        pendingDeletion?: { side, since }, broken?: { side, at, message } } }
 //   seriesLinks       séries liées (voir calendar-tasks.js)
@@ -48,9 +52,9 @@ const SYNC_FULL_CHECK_MS = 30 * 60 * 1000;
 // Une suppression n'est traitée que si elle se confirme au moins 2 minutes plus
 // tard (laisse le temps d'un « Annuler »).
 const SYNC_DELETION_CONFIRM_MS = 2 * 60 * 1000;
-// Champs personnalisés : « Agenda » (choix) et « Durée » (nombre, repéré par son nom).
-const TASK_SYNC_FIELDS = 'name,notes,completed,due_on,due_at,modified_at,workspace,memberships.project.gid,custom_fields.gid,custom_fields.enum_value.gid,'
-  + 'custom_fields.name,custom_fields.resource_subtype,custom_fields.format,custom_fields.precision';
+// Champs personnalisés : « Agenda » (choix) et « Durée estimé » (nombre, fields.js).
+const TASK_SYNC_FIELDS = 'name,notes,completed,due_on,due_at,start_at,modified_at,workspace,memberships.project.gid,'
+  + 'custom_fields.gid,custom_fields.enum_value.gid,custom_fields.number_value';
 
 // Erreur durable (projet supprimé, accès retiré…) : réessayer au passage
 // suivant ne servirait à rien, elle ne doit pas bloquer le point de reprise.
@@ -106,7 +110,12 @@ async function hashText(text) {
   return [...new Uint8Array(digest)].slice(0, 12).map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// --- Dates ------------------------------------------------------------------
+// --- Heures (D1) -------------------------------------------------------------
+// Asana → Google : fin = due_at ; début = start_at s'il est avant, sinon
+// due_at − « Durée estimé », sinon due_at − 1 h. Google → Asana : start_at =
+// début, due_at = fin, « Durée estimé » = durée. Toute la journée : due_on.
+
+const HOUR_MS = 60 * 60 * 1000;
 
 // À la minute près : Asana et Google n'arrondissent pas les secondes de la
 // même façon, ce qui ne doit pas passer pour un changement de date.
@@ -115,20 +124,69 @@ function toMinuteIso(value) {
   return new Date(ms - (ms % 60000)).toISOString();
 }
 
-function dateFromTask(task) {
-  if (task.due_at) return { kind: 'dateTime', value: toMinuteIso(task.due_at) };
+function addMinutesIso(iso, minutes) {
+  return new Date(Date.parse(iso) + minutes * 60000).toISOString();
+}
+
+function minutesBetween(startIso, endIso) {
+  return Math.round((Date.parse(endIso) - Date.parse(startIso)) / 60000);
+}
+
+// Heures d'une tâche : { kind: 'dateTime', start, end } (ISO UTC à la minute),
+// { kind: 'date', value } (échéance sans heure) ou null.
+function timesFromTask(task) {
+  if (task.due_at) {
+    const end = toMinuteIso(task.due_at);
+    const startAt = task.start_at ? toMinuteIso(task.start_at) : null;
+    if (startAt && Date.parse(startAt) < Date.parse(end)) return { kind: 'dateTime', start: startAt, end };
+    const hours = estimateHoursOf(task);
+    return { kind: 'dateTime', start: addMinutesIso(end, hours ? -Math.round(hours * 60) : -60), end };
+  }
   if (task.due_on) return { kind: 'date', value: task.due_on };
   return null;
 }
 
-function dateFromEvent(event) {
-  if (event.start?.dateTime) return { kind: 'dateTime', value: toMinuteIso(event.start.dateTime) };
+function timesFromEvent(event) {
+  if (event.start?.dateTime) {
+    const start = toMinuteIso(event.start.dateTime);
+    return { kind: 'dateTime', start, end: event.end?.dateTime ? toMinuteIso(event.end.dateTime) : start };
+  }
   if (event.start?.date) return { kind: 'date', value: event.start.date };
   return null;
 }
 
-function dateKey(date) {
-  return date ? `${date.kind}:${date.value}` : 'none';
+// Clé comparable (état commun d'une paire, pair.synced.date).
+function timesKey(times) {
+  if (!times) return 'none';
+  return times.kind === 'dateTime' ? `dateTime:${times.start}/${times.end}` : `date:${times.value}`;
+}
+
+// Clé « dateTime:<début> » sans fin : paire d'avant la version 1.9 (échéance =
+// début de l'événement), gardée telle quelle tant que rien ne change.
+function isLegacyTimesKey(key) {
+  return typeof key === 'string' && key.startsWith('dateTime:') && !key.includes('/');
+}
+
+function startOfTimesKey(key) {
+  if (typeof key !== 'string' || key === 'none') return null;
+  return key.slice(key.indexOf(':') + 1).split('/')[0];
+}
+
+// Jour (AAAA-MM-JJ) d'un instant dans un fuseau (par défaut TIME_ZONE) : le
+// serveur tourne en UTC, jamais de découpage de la chaîne ISO.
+function localDay(start, timeZone = TIME_ZONE) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(start)) return start;
+  const format = (zone) => {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date(start));
+    const part = (type) => parts.find((entry) => entry.type === type).value;
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  };
+  try {
+    return format(timeZone || TIME_ZONE);
+  } catch (error) {
+    return format(TIME_ZONE); // fuseau inconnu
+  }
 }
 
 // Début d'origine d'une occurrence (inchangé si l'occurrence seule est déplacée).
@@ -143,22 +201,6 @@ function occurrenceStartFromId(eventId) {
   if (!match) return null;
   const [, year, month, day, hours, minutes, seconds] = match;
   return hours ? `${year}-${month}-${day}T${hours}:${minutes}:${seconds}Z` : `${year}-${month}-${day}`;
-}
-
-// Jour (AAAA-MM-JJ) d'un début, dans le fuseau de la série.
-function localDay(start, timeZone) {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(start)) return start;
-  if (timeZone) {
-    try {
-      const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
-        .formatToParts(new Date(start));
-      const part = (type) => parts.find((entry) => entry.type === type).value;
-      return `${part('year')}-${part('month')}-${part('day')}`;
-    } catch (error) {
-      // Fuseau inconnu : date telle qu'écrite par Google.
-    }
-  }
-  return String(start).slice(0, 10);
 }
 
 // Champs d'une paire liée à une occurrence d'événement récurrent.
@@ -213,63 +255,40 @@ function addDays(isoDate, days) {
   return date.toISOString().slice(0, 10);
 }
 
-function taskDueFromDate(date) {
-  return date.kind === 'dateTime' ? { due_at: date.value } : { due_on: date.value };
-}
-
-// Nouvelle date de l'événement en gardant sa durée ; une échéance sans heure
-// donne un événement sur toute la journée.
-function eventTimesFromDate(date, event) {
-  if (date.kind === 'dateTime') {
-    const start = Date.parse(date.value);
-    const duration = event.start?.dateTime && event.end?.dateTime
-      ? Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime)
-      : 60 * 60 * 1000;
-    const timeZone = event.start?.timeZone ? { timeZone: event.start.timeZone } : {};
+// Heures de l'événement pour des heures de tâche (timesFromTask), dans le
+// fuseau TIME_ZONE ; une échéance sans heure donne un événement sur toute la
+// journée (même nombre de jours qu'avant).
+function eventTimesFor(times, event = {}) {
+  if (times.kind === 'dateTime') {
     return {
-      start: { dateTime: new Date(start).toISOString(), date: null, ...timeZone },
-      end: { dateTime: new Date(start + duration).toISOString(), date: null, ...timeZone },
+      start: { dateTime: times.start, date: null, timeZone: TIME_ZONE },
+      end: { dateTime: times.end, date: null, timeZone: TIME_ZONE },
     };
   }
   const days = event.start?.date && event.end?.date
     ? Math.max(1, Math.round((Date.parse(event.end.date) - Date.parse(event.start.date)) / 86400000))
     : 1;
   return {
-    start: { date: date.value, dateTime: null, timeZone: null },
-    end: { date: addDays(date.value, days), dateTime: null, timeZone: null },
+    start: { date: times.value, dateTime: null, timeZone: null },
+    end: { date: addDays(times.value, days), dateTime: null, timeZone: null },
   };
 }
 
-// --- Durée (Google → Asana) ------------------------------------------------------
-
-// Durée d'un événement avec heure, en minutes ; toute la journée : null.
-function eventDurationMinutes(event) {
-  if (!event?.start?.dateTime || !event.end?.dateTime) return null;
-  return Math.round((Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime)) / 60000);
-}
+// --- Avis aux invités -------------------------------------------------------------
 
 function normalizedFieldName(name) {
-  return (name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  return (name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 }
 
-// Champ numérique « Durée » parmi les champs d'un projet ou d'une tâche : nom
-// « Durée » ou « Duration » (sans tenir compte des accents ni des majuscules),
-// sinon un nom qui commence par « Durée ». Jamais créé par l'extension.
-function durationFieldOf(fields) {
-  const numbers = (fields || []).filter((field) => field?.resource_subtype === 'number');
-  const named = (test) => numbers.find((field) => test(normalizedFieldName(field.name)));
-  return named((name) => name === 'duree' || name === 'duration') || named((name) => name.startsWith('duree')) || null;
-}
-
-// Valeur du champ : des heures (0,25 = 15 min, 1,5 = 1 h 30), à 2 décimales
-// (moins si la précision du champ est moindre, comme Asana l'affiche). Un champ
-// au format « durée » d'Asana (suivi du temps) stocke des minutes : vérifié
-// auprès du personnel d'Asana,
-// https://forum.asana.com/t/native-time-tracking-read-data/261390 (30 nov. 2022).
-function durationFieldValue(field, minutes) {
-  if (field.format === 'duration') return minutes;
-  const decimals = Number.isInteger(field.precision) ? Math.min(2, Math.max(0, field.precision)) : 2;
-  return Math.round((minutes / 60) * 10 ** decimals) / 10 ** decimals;
+// sendUpdates de toute écriture d'événement : 'all' si l'événement a des
+// invités autres que l'organisateur et que l'agenda n'est pas un agenda de
+// « tâches à faire » (d'après son nom), sinon 'none'.
+async function sendUpdatesFor(event, calendarId) {
+  const guests = (event?.attendees || []).some((attendee) => !attendee.organizer && !attendee.resource);
+  if (!guests) return 'none';
+  const { googleCalendars = [] } = await chrome.storage.local.get('googleCalendars');
+  const name = googleCalendars.find((calendar) => calendar.id === calendarId)?.name || '';
+  return normalizedFieldName(name).includes('taches a faire') ? 'none' : 'all';
 }
 
 // --- Accès aux éléments liés ---------------------------------------------------
@@ -393,12 +412,97 @@ async function agendaOptionOfTask(task, preloadedAgendaFields) {
   const optionGid = entry
     ? (task.custom_fields || []).find((field) => field.gid === entry.fieldGid)?.enum_value?.gid ?? null
     : null;
-  return { optionGid, calendarId: optionGid ? entry.optionToCalendar?.[optionGid] ?? null : null };
+  // hasField : la tâche porte le champ (« — » compris) ; sans lui (tâche sortie
+  // du projet), une valeur absente ne veut pas dire « Agenda vidé ».
+  const hasField = Boolean(entry && (task.custom_fields || []).some((field) => field.gid === entry.fieldGid));
+  return { optionGid, calendarId: optionGid ? entry.optionToCalendar?.[optionGid] ?? null : null, hasField };
 }
 
-// Élément lié introuvable : confirmé à un passage ultérieur, puis commentaire
-// (Asana) ou note (Google), une seule fois, et la paire n'est plus synchronisée.
-async function handleMissingSide(taskGid, pair, side) {
+// --- Retrait d'un événement (D3, D4) ------------------------------------------------
+
+const UNSCHEDULE_TASK_FIELDS = 'name,notes,html_notes,due_on,due_at,start_on,start_at,workspace,custom_fields.gid,custom_fields.enum_value.gid';
+
+// Date du jour en toutes lettres (« 19 octobre 2026 »), dans le fuseau TIME_ZONE.
+function frenchDate(ms) {
+  return new Intl.DateTimeFormat('fr-CA', { timeZone: TIME_ZONE, dateStyle: 'long' }).format(new Date(ms));
+}
+
+// Corps d'écriture qui retire la ligne « GCAL-ID: <eventId> » de la
+// description, en gardant sa mise en forme (texte enrichi) si possible.
+function notesWithoutGcalId(task, eventId) {
+  const pattern = new RegExp(`[ \\t]*GCAL-ID:(?:\\s|&nbsp;)*${eventId}(?![A-Za-z0-9_])[ \\t]*`, 'g');
+  const html = task.html_notes || '';
+  const cleaned = html.replace(pattern, '');
+  if (cleaned !== html) return { html_notes: cleaned.replace(/\n{3,}/g, '\n\n').replace(/\s+<\/body>\s*$/, '</body>') };
+  return { notes: (task.notes || '').replace(pattern, '').replace(/\n{3,}/g, '\n\n').trim() };
+}
+
+// D3 : événement lié supprimé (suppression confirmée). La tâche reste à sa
+// place, non cochée : start_at, due_at, due_on retirés, « Agenda » vidé, ligne
+// GCAL-ID retirée ; « Durée estimé », responsable, priorité et le reste de la
+// description sont gardés ; commentaire daté. Rien n'est écrit si la ligne
+// GCAL-ID désigne déjà un autre événement (ou la tâche a disparu).
+async function unscheduleTaskAfterEventDeletion(taskGid, pair) {
+  let task;
+  try {
+    task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: UNSCHEDULE_TASK_FIELDS } });
+  } catch (error) {
+    if (error.status === 404) return false;
+    throw error;
+  }
+  if (parseGcalId(task.notes) !== pair.eventId) return false;
+  const body = notesWithoutGcalId(task, pair.eventId);
+  // Asana : une date de début ne s'efface qu'avec l'échéance dans la même requête.
+  if (task.due_at) body.due_at = null;
+  else if (task.due_on) body.due_on = null;
+  if (task.start_at) body.start_at = null;
+  if (task.start_on) body.start_on = null;
+  const { agendaFields = {} } = await chrome.storage.local.get('agendaFields');
+  const agendaGid = agendaFields[task.workspace?.gid]?.fieldGid;
+  if (agendaGid && (task.custom_fields || []).some((field) => field.gid === agendaGid && field.enum_value)) {
+    body.custom_fields = { [agendaGid]: null };
+  }
+  await asanaRequest('PUT', `/tasks/${taskGid}`, { body });
+  await asanaRequest('POST', `/tasks/${taskGid}/stories`, {
+    body: { text: `Événement retiré de l’agenda le ${frenchDate(Date.now())} – échéance enlevée` },
+  });
+  return true;
+}
+
+// D4 (réglage removeEventWhenUnscheduled de la popup, désactivé par défaut) :
+// heure ou « Agenda » retiré dans Asana → la tâche est d'abord déliée (ligne
+// GCAL-ID retirée, rien d'autre), puis l'événement est supprimé, avec un
+// commentaire daté. Un échec après la déliaison laisse l'événement en place,
+// jamais la tâche sans ses dates. Série entière (liaison ancienne) : jamais.
+async function removeEventForUnscheduledTask(taskGid, task, pair, pairs, event, calendarId, reason) {
+  if (event.recurrence && !event.recurringEventId) {
+    if (pair.notice !== 'recurring-remove') {
+      pair.notice = 'recurring-remove';
+      await logError('Synchronisation', `Tâche « ${task.name} » : l’événement lié est récurrent, il n’est pas retiré de l’agenda depuis Asana.`);
+    }
+    return 0;
+  }
+  const notes = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: 'notes,html_notes' } });
+  if (parseGcalId(notes.notes) === event.id) {
+    await asanaRequest('PUT', `/tasks/${taskGid}`, { body: notesWithoutGcalId(notes, event.id) });
+  }
+  delete pairs[taskGid];
+  await googleRequest('DELETE', eventPath(calendarId, event.id), {
+    query: { sendUpdates: await sendUpdatesFor(event, calendarId) },
+  });
+  await asanaRequest('POST', `/tasks/${taskGid}/stories`, {
+    body: { text: `Événement retiré de l’agenda le ${frenchDate(Date.now())} – ${reason}` },
+  });
+  await logError('Synchronisation', `Tâche « ${task.name} » : ${reason}, l’événement a été retiré de l’agenda.`);
+  return 1;
+}
+
+// Élément lié introuvable : confirmé à un passage ultérieur (le temps d'un
+// « Annuler »). Événement supprimé : D3 (unscheduleTaskAfterEventDeletion),
+// puis la paire est oubliée (la tâche pourra recevoir un nouvel événement).
+// Tâche supprimée : note dans l'événement, une seule fois, et la paire n'est
+// plus synchronisée (signalée dans la popup).
+async function handleMissingSide(taskGid, pair, side, pairs) {
   // Déjà signalée (commentaire ou note) : jamais une seconde fois.
   if (pair.broken) return 0;
   const now = Date.now();
@@ -412,22 +516,23 @@ async function handleMissingSide(taskGid, pair, side) {
   }
 
   const name = pair.name || taskGid;
-  let message;
   if (side === 'event') {
-    await asanaRequest('POST', `/tasks/${taskGid}/stories`, {
-      body: { text: 'L’événement Google Agenda lié à cette tâche a été supprimé. La synchronisation de cette tâche est arrêtée.' },
-    });
-    message = `Tâche « ${name} » : l’événement Google Agenda lié a été supprimé (commentaire ajouté dans Asana).`;
-  } else {
-    const event = pair.calendarId ? await getEventOrNull(pair.calendarId, pair.eventId) : null;
-    if (event && event.status !== 'cancelled') {
-      const note = 'Note : la tâche Asana liée à cet événement a été supprimée. La synchronisation est arrêtée.';
-      await googleRequest('PATCH', eventPath(pair.calendarId, pair.eventId), {
-        body: { description: [event.description, note].filter(Boolean).join('\n\n') },
-      });
-    }
-    message = `Événement lié à « ${name} » : la tâche Asana a été supprimée (note ajoutée dans l’événement).`;
+    const done = await unscheduleTaskAfterEventDeletion(taskGid, pair);
+    delete pairs[taskGid];
+    await logError('Synchronisation', done
+      ? `Tâche « ${name} » : l’événement Google Agenda lié a été supprimé ; échéance, « Agenda » et ligne GCAL-ID retirés de la tâche (commentaire ajouté).`
+      : `Tâche « ${name} » : l’événement Google Agenda lié a été supprimé ; la tâche n’était plus liée à cet événement, elle n’a pas été modifiée.`);
+    return done ? 1 : 0;
   }
+  const event = pair.calendarId ? await getEventOrNull(pair.calendarId, pair.eventId) : null;
+  if (event && event.status !== 'cancelled') {
+    const note = 'Note : la tâche Asana liée à cet événement a été supprimée. La synchronisation est arrêtée.';
+    await googleRequest('PATCH', eventPath(pair.calendarId, pair.eventId), {
+      query: { sendUpdates: await sendUpdatesFor(event, pair.calendarId) },
+      body: { description: [event.description, note].filter(Boolean).join('\n\n') },
+    });
+  }
+  const message = `Événement lié à « ${name} » : la tâche Asana a été supprimée (note ajoutée dans l’événement).`;
   delete pair.pendingDeletion;
   pair.broken = { side, at: new Date(now).toISOString(), message };
   await logError('Synchronisation', message);
@@ -447,7 +552,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
     try {
       task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: TASK_SYNC_FIELDS } });
     } catch (error) {
-      if (error.status === 404 && pair) return handleMissingSide(taskGid, pair, 'task');
+      if (error.status === 404 && pair) return handleMissingSide(taskGid, pair, 'task', pairs);
       throw error;
     }
   }
@@ -490,7 +595,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
     // pas retraité à chaque passage ; la confirmation suit sa propre cadence
     // (étape 2 du cycle). Un événement restauré change de version.
     candidate.processed = { task: task.modified_at ?? null, event: candidate.listed?.event.updated ?? null };
-    return handleMissingSide(taskGid, pair, 'event');
+    return handleMissingSide(taskGid, pair, 'event', pairs);
   }
   delete pair.pendingDeletion; // réapparu (suppression annulée)
   let { event, calendarId } = located;
@@ -508,8 +613,21 @@ async function syncPair(taskGid, candidate, pairs, context) {
   }
   let updates = 0;
 
-  // « Agenda » modifié dans Asana → l'événement change d'agenda.
   const agenda = await agendaOptionOfTask(task, agendaFields);
+
+  // D4 (réglage activé) : heure ou « Agenda » retiré dans Asana depuis le
+  // dernier état commun → événement retiré de l'agenda. Réglage désactivé :
+  // « — » ne fait rien, une échéance sans heure donne un événement sur toute la journée.
+  if (pair.synced && context.removeEventWhenUnscheduled) {
+    const timeRemoved = !task.due_at && String(pair.synced.date || '').startsWith('dateTime:');
+    const agendaCleared = agenda.hasField && !agenda.optionGid && Boolean(pair.synced.agendaOptionGid);
+    if (timeRemoved || agendaCleared) {
+      return removeEventForUnscheduledTask(taskGid, task, pair, pairs, event, calendarId,
+        timeRemoved ? 'heure retirée dans Asana' : 'agenda retiré dans Asana');
+    }
+  }
+
+  // « Agenda » modifié dans Asana → l'événement change d'agenda.
   if (pair.synced && agenda.optionGid !== pair.synced.agendaOptionGid
     && agenda.calendarId && agenda.calendarId !== calendarId) {
     if (event.recurringEventId) {
@@ -520,7 +638,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
       }
     } else {
       event = await googleRequest('POST', `${eventPath(calendarId, event.id)}/move`, {
-        query: { destination: agenda.calendarId },
+        query: { destination: agenda.calendarId, sendUpdates: await sendUpdatesFor(event, agenda.calendarId) },
       });
       calendarId = pair.calendarId = agenda.calendarId;
       updates++;
@@ -544,46 +662,66 @@ async function syncPair(taskGid, candidate, pairs, context) {
       if ((event.description || '') !== description) patch.description = description;
     }
     if (Object.keys(patch).length) {
-      event = await googleRequest('PATCH', eventPath(calendarId, event.id), { body: patch });
+      event = await googleRequest('PATCH', eventPath(calendarId, event.id), {
+        query: { sendUpdates: await sendUpdatesFor(event, calendarId) },
+        body: patch,
+      });
       updates++;
     }
   }
 
-  // Durée (Google → Asana) : écrite seulement quand la durée de l'événement a
-  // changé depuis le dernier passage ; une valeur saisie à la main dans Asana
-  // reste tant que l'événement garde sa durée. Sans état mémorisé (paire
-  // existante avant cette version), la durée est d'abord mémorisée ; sans champ
-  // « Durée » dans le projet, rien n'est fait.
-  const eventMinutes = eventDurationMinutes(event);
-  let durationValue = null;
-  if (previous && previous.duration !== undefined && eventMinutes !== null && eventMinutes !== previous.duration) {
-    const field = durationFieldOf(task.custom_fields);
-    if (field) durationValue = { [field.gid]: durationFieldValue(field, eventMinutes) };
+  // Heures (D1) : le côté qui a changé depuis le dernier état commun l'emporte ;
+  // si les deux ont changé (ou sans état commun), la modification la plus récente.
+  const estimate = estimateHoursOf(task);
+  const base = pair.synced?.date;
+  const legacy = isLegacyTimesKey(base);
+  let taskTimes = timesFromTask(task);
+  // Seule « Durée estimé » a changé dans Asana : fin = début + durée (le début
+  // reste celui de l'état commun), et due_at de la tâche suit.
+  let durationOnly = false;
+  if (taskTimes?.kind === 'dateTime' && !legacy && base?.startsWith('dateTime:')
+    && previous.estimate !== undefined && estimate && estimate !== previous.estimate) {
+    const [baseStart, baseEnd] = base.slice('dateTime:'.length).split('/');
+    const startAt = task.start_at ? toMinuteIso(task.start_at) : null;
+    if (taskTimes.end === baseEnd && (!startAt || startAt === baseStart)) {
+      taskTimes = { kind: 'dateTime', start: baseStart, end: addMinutesIso(baseStart, Math.round(estimate * 60)) };
+      durationOnly = true;
+    }
   }
-
-  // Dates : le côté qui a changé depuis le dernier état commun l'emporte ; si
-  // les deux ont changé (ou sans état commun), la modification la plus récente.
-  const taskDate = dateFromTask(task);
-  const eventDate = dateFromEvent(event);
-  const taskKey = dateKey(taskDate);
-  const eventKey = dateKey(eventDate);
-  let syncedKey = eventKey;
-  if (taskKey !== eventKey) {
-    const base = pair.synced?.date;
-    const taskChanged = base === undefined || taskKey !== base;
-    const eventChanged = base === undefined || eventKey !== base;
+  const eventTimes = timesFromEvent(event);
+  const taskKey = timesKey(taskTimes);
+  const eventKey = timesKey(eventTimes);
+  // Paire d'avant la 1.9 (échéance = début de l'événement) : chaque côté est
+  // comparé à son ancienne valeur ; tant que rien ne change, rien n'est réécrit.
+  const taskChanged = base === undefined || (legacy
+    ? (task.due_at ? `dateTime:${toMinuteIso(task.due_at)}` : taskKey) !== base
+    : taskKey !== base);
+  const eventChanged = base === undefined || (legacy
+    ? (eventTimes?.kind === 'dateTime' ? `dateTime:${eventTimes.start}` : eventKey) !== base
+    : eventKey !== base);
+  let syncedKey = legacy && !taskChanged && !eventChanged ? base : eventKey;
+  let syncedEstimate = estimate;
+  if (taskKey !== eventKey && (taskChanged || eventChanged)) {
     let winner;
     if (taskChanged && !eventChanged) winner = 'task';
     else if (eventChanged && !taskChanged) winner = 'event';
     else winner = Date.parse(task.modified_at) > Date.parse(event.updated) ? 'task' : 'event';
 
-    if (winner === 'event' && eventDate) {
-      // Échéance et durée à écrire au même passage : une seule écriture.
-      const body = { ...taskDueFromDate(eventDate), ...(durationValue ? { custom_fields: durationValue } : {}) };
-      await asanaRequest('PUT', `/tasks/${taskGid}`, { body });
-      durationValue = null;
-      updates++;
-    } else if (winner === 'task' && taskDate) {
+    if (winner === 'event' && eventTimes) {
+      // Une seule écriture, seulement de ce qui diffère (pas de ping-pong).
+      const body = eventTimes.kind === 'dateTime'
+        ? taskTimesBody(task, eventTimes.start, eventTimes.end)
+        : (task.due_on === eventTimes.value && !task.due_at ? {} : { due_on: eventTimes.value });
+      if (eventTimes.kind === 'dateTime' && customFieldOf(task.custom_fields, DURATION_FIELD_GID)) {
+        const hours = hoursFromMinutes(minutesBetween(eventTimes.start, eventTimes.end));
+        if (hours !== estimate) body.custom_fields = { [DURATION_FIELD_GID]: hours };
+        syncedEstimate = hours > 0 ? hours : null;
+      }
+      if (Object.keys(body).length) {
+        await asanaRequest('PUT', `/tasks/${taskGid}`, { body });
+        updates++;
+      }
+    } else if (winner === 'task' && taskTimes) {
       // Tâche liée à toute la série (liaison antérieure aux tâches par
       // occurrence) : déplacer l'événement principal décalerait toute la
       // série. Une occurrence, elle, se déplace seule (exception Google).
@@ -593,16 +731,23 @@ async function syncPair(taskGid, candidate, pairs, context) {
           await logError('Synchronisation', `Tâche « ${task.name} » : l’événement lié est récurrent, sa date n’est pas modifiée depuis Asana.`);
         }
       } else {
-        await googleRequest('PATCH', eventPath(calendarId, event.id), { body: eventTimesFromDate(taskDate, event) });
+        event = await googleRequest('PATCH', eventPath(calendarId, event.id), {
+          query: { sendUpdates: await sendUpdatesFor(event, calendarId) },
+          body: eventTimesFor(taskTimes, event),
+        });
         syncedKey = taskKey;
         updates++;
       }
     }
     // Échéance retirée d'un côté : rien à reporter, l'autre côté reste tel quel.
   }
-  if (durationValue) {
-    await asanaRequest('PUT', `/tasks/${taskGid}`, { body: { custom_fields: durationValue } });
-    updates++;
+  // Durée seule changée et reportée (ou déjà juste) dans l'événement : due_at suit.
+  if (durationOnly && syncedKey === taskKey) {
+    const body = taskTimesBody(task, taskTimes.start, taskTimes.end);
+    if (Object.keys(body).length) {
+      await asanaRequest('PUT', `/tasks/${taskGid}`, { body });
+      updates++;
+    }
   }
 
   pair.synced = {
@@ -611,10 +756,18 @@ async function syncPair(taskGid, candidate, pairs, context) {
     name: task.name,
     completed: Boolean(task.completed),
     notesHash,
-    duration: eventMinutes,
+    estimate: syncedEstimate,
   };
   candidate.processed = { task: task.modified_at ?? null, event: event.updated ?? null };
   return updates;
+}
+
+// start_at et due_at d'une tâche à écrire pour ces heures ; {} s'ils sont déjà
+// justes. Asana veut due_at dans la requête qui change start_at.
+function taskTimesBody(task, start, end) {
+  const same = (value, expected) => Boolean(value) && toMinuteIso(value) === expected;
+  if (same(task.start_at, start) && same(task.due_at, end)) return {};
+  return { start_at: start, due_at: end };
 }
 
 // --- Cycle ------------------------------------------------------------------------
@@ -742,9 +895,7 @@ const PAIRS_WRITE_BATCH = 25;
 const PAIRS_WRITE_INTERVAL_MS = 2000;
 
 function isOldPair(pair, now) {
-  const key = pair.synced?.date || '';
-  const separator = key.indexOf(':');
-  const start = separator > 0 ? Date.parse(key.slice(separator + 1)) : NaN;
+  const start = Date.parse(startOfTimesKey(pair.synced?.date));
   return Number.isFinite(start) && now - start > OLD_PAIR_AGE_MS;
 }
 
@@ -852,7 +1003,7 @@ async function saveSyncMemo(now) {
 }
 
 async function syncCycle() {
-  const data = await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'lastSyncCycleAt', 'lastFullCheckAt', 'lastOldPairsCheckAt', 'syncedProjects', 'pairs', 'agendaFields', 'taskCalendarChoices', 'seriesLinks']);
+  const data = await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'lastSyncCycleAt', 'lastFullCheckAt', 'lastOldPairsCheckAt', 'syncedProjects', 'pairs', 'agendaFields', 'taskCalendarChoices', 'seriesLinks', 'removeEventWhenUnscheduled']);
   if (!data.asanaAuth || data.googleConnected !== true) return;
   await loadSyncMemo();
 
@@ -921,7 +1072,7 @@ async function syncCycle() {
           if (!pairs[task.gid].broken) Object.assign(candidate(task.gid), { task, projectGid });
         } else if (!task.completed && (
           (checkedProjects.has(projectGid) && (await agendaOptionOfTask(task, agendaFields)).optionGid)
-          || (choices[task.gid] && (task.due_on || task.due_at)))) {
+          || (choices[task.gid] && task.due_at))) {
           toCreate.set(task.gid, { projectGid, name: task.name, version: task.modified_at });
         }
       }
@@ -940,7 +1091,7 @@ async function syncCycle() {
     }
     try {
       const task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: TASK_SYNC_FIELDS } });
-      if (!task.completed && !parseGcalId(task.notes) && (task.due_on || task.due_at)) {
+      if (!task.completed && !parseGcalId(task.notes) && task.due_at) {
         toCreate.set(taskGid, { projectGid: null, name: task.name, version: task.modified_at });
       }
     } catch (error) {
@@ -1049,7 +1200,10 @@ async function syncCycle() {
   //    une liaison rompue ou une occurrence rattachée : un commentaire ou une
   //    note n'est jamais publié deux fois, même si le passage est coupé).
   let updates = moved.updates + await createEventsForTasks(toCreate, pairs);
-  const context = { agendaFields, checkedProjects, seriesMasters: new Map(), seriesInstances: new Map() };
+  const context = {
+    agendaFields, checkedProjects, seriesMasters: new Map(), seriesInstances: new Map(),
+    removeEventWhenUnscheduled: data.removeEventWhenUnscheduled === true,
+  };
   let unsavedPairs = 0;
   let pairsSavedAt = Date.now();
   const savePairs = async () => {

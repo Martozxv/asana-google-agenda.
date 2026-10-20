@@ -166,7 +166,7 @@
   function hintFor(state) {
     if (state.linked) return 'Événement créé';
     if (state.pending && state.completed) return 'Tâche terminée : aucun événement';
-    if (state.pending && !state.hasDue) return 'Créé dès qu’une échéance sera ajoutée';
+    if (state.pending && !state.hasDue) return 'Créé dès qu’une échéance avec heure sera ajoutée';
     if (state.pending) return 'Création en cours…';
     return '';
   }

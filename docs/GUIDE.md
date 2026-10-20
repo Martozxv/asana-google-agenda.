@@ -2,9 +2,9 @@
 
 Extension Chrome (Manifest V3) qui relie Google Agenda et Asana dans les deux sens.
 
-- **Google Agenda → Asana** : dans la fenêtre de création d'un événement (ou sa page complète d'édition), une liste **« Projet Asana »** (projets et sections, puis « Sous-tâche de ») permet de créer la tâche correspondante à l'enregistrement ; pour un événement déjà lié, elle permet de déplacer sa tâche dans un autre projet, ou sous une autre tâche. La même liste apparaît dans la petite fenêtre de détail d'un événement (clic sur l'événement) : le choix s'y applique tout de suite. La durée de l'événement peut remplir un champ « Durée ».
-- **Asana → Google Agenda** : dans le panneau de n'importe quelle tâche Asana, une liste **« Agenda Google »** (sous « Échéance ») choisit l'agenda où créer l'événement. Dans les projets cochés dans la popup, un champ personnalisé **« Agenda »** (choix unique, options = vos agendas Google) apparaît comme colonne dans les projets choisis. Une tâche avec un « Agenda » et une échéance crée l'événement dans cet agenda. Sans agenda choisi (« — »), une tâche ne va dans aucun agenda.
-- **Synchronisation** : pour les éléments liés, un changement de date d'un côté est reporté de l'autre. Dans Asana, changer l'« Agenda » déplace l'événement ; renommer la tâche, modifier sa description ou la terminer met à jour l'événement. Les événements récurrents sont liés occurrence par occurrence.
+- **Google Agenda → Asana** : dans la fenêtre de création d'un événement (ou sa page complète d'édition), une liste **« Projet Asana »** (projets et sections, puis « Sous-tâche de ») permet de créer la tâche correspondante à l'enregistrement ; pour un événement déjà lié, elle permet de déplacer sa tâche dans un autre projet, ou sous une autre tâche. La même liste apparaît dans la petite fenêtre de détail d'un événement (clic sur l'événement) : le choix s'y applique tout de suite. La durée de l'événement remplit le champ « Durée estimé ».
+- **Asana → Google Agenda** : dans le panneau de n'importe quelle tâche Asana, une liste **« Agenda Google »** (sous « Échéance ») choisit l'agenda où créer l'événement. Dans les projets cochés dans la popup, un champ personnalisé **« Agenda »** (choix unique, options = vos agendas Google) apparaît comme colonne dans les projets choisis. Une tâche avec un « Agenda » et une échéance **avec heure** crée l'événement dans cet agenda. Sans agenda choisi (« — »), une tâche ne va dans aucun agenda.
+- **Synchronisation** : pour les éléments liés, un changement d'heure (début, fin, durée) d'un côté est reporté de l'autre. Dans Asana, changer l'« Agenda » déplace l'événement ; renommer la tâche, modifier sa description ou la terminer met à jour l'événement. Les événements récurrents sont liés occurrence par occurrence.
 - **Serveur facultatif** (Cloudflare, offre gratuite) : la synchronisation continue Chrome fermé, avec des notifications instantanées, et plusieurs ordinateurs partagent les mêmes liaisons. Voir [Serveur de synchronisation](#serveur-de-synchronisation-facultatif).
 
 JavaScript pur, sans framework ni étape de build. Interface en français.
@@ -106,41 +106,37 @@ Le bouton **Actualiser** de la popup n'est pas nécessaire au quotidien : il for
 
 ### Google Agenda → Asana
 
-Dans la fenêtre rapide de création (onglet « Événement ») ou dans la page complète d'édition, choisissez un **Projet Asana** puis enregistrez. La liste propose vos projets, puis, pour chaque projet qui a au moins deux sections, ses sections sous la forme **« Projet › Section »** : choisir une section crée la tâche directement dedans. Une fois le projet choisi, une 2e liste **« Sous-tâche de »** (avec une recherche) propose les tâches ouvertes de ce projet : en choisir une crée la tâche en **sous-tâche** de celle-ci (seulement sous sa tâche parente, donc sans section ni colonnes « Agenda » et « Durée », qui appartiennent aux projets ; une série ne peut pas être mise en sous-tâche). Quelques secondes plus tard, une tâche est créée :
+Dans la fenêtre rapide de création (onglet « Événement ») ou dans la page complète d'édition, choisissez un **Projet Asana** puis enregistrez. La liste propose vos projets, puis, pour chaque projet qui a au moins deux sections, ses sections sous la forme **« Projet › Section »** : choisir une section crée la tâche directement dedans. Une fois le projet choisi, une 2e liste **« Sous-tâche de »** (avec une recherche) propose les tâches ouvertes de ce projet : en choisir une crée la tâche en **sous-tâche** de celle-ci (seulement sous sa tâche parente, donc sans section ni colonnes « Agenda » et « Durée estimé », qui appartiennent aux projets ; une série ne peut pas être mise en sous-tâche). Quelques secondes plus tard, une tâche est créée :
 
 | Tâche Asana | Valeur |
 |---|---|
 | Nom | titre de l'événement |
 | Projet | projet choisi (et section choisie, le cas échéant) |
-| Échéance | date et heure de début (date seule pour un événement sur toute la journée) |
+| Date de début (start_at) | début de l'événement |
+| Échéance | fin de l'événement (date seule pour un événement sur toute la journée) |
 | Agenda | agenda de l'événement (si le projet a la colonne « Agenda ») |
-| Durée | durée de l'événement en heures (si le projet a un champ « Durée », voir plus bas) |
+| Durée estimé | durée de l'événement en heures (si le projet a ce champ, voir plus bas) |
 | Description | lieu, lien de visio, description, puis une ligne `GCAL-ID: <id de l'événement>` |
 
 L'événement Google n'est pas modifié.
 
 **Changer le projet d'un événement déjà lié** : rouvrez l'événement dans la page complète d'édition. La liste montre le projet actuel de sa tâche, et sa section si elle est connue ; une infobulle rappelle que la tâche est liée. Choisissez un autre projet ou une autre section, puis enregistrez : la tâche est **déplacée** (ajoutée au nouveau projet, puis retirée de l'ancien ; ou changée de section dans le même projet), **jamais supprimée**. Garder le même projet, ou choisir « Aucun », ne change rien : une tâche liée n'est jamais déliée. Pour une occurrence d'une série liée, le changement vaut pour **toute la série** : les occurrences suivantes sont créées dans le nouveau projet (et la nouvelle section), et les tâches déjà créées sont déplacées une à une aux passages de synchronisation suivants. Asana ne déplace pas une tâche d'un espace de travail à un autre : un projet d'un autre espace est refusé (erreur dans la popup) et rien n'est modifié.
 
-**Champ « Durée »** : si le projet a un champ personnalisé **numérique** nommé « Durée » (ou « Duration », ou dont le nom commence par « Durée », sans tenir compte des accents ni des majuscules), il reçoit la durée de l'événement **en heures** (0,25 = 15 min, 1,5 = 1 h 30), à la création de la tâche puis chaque fois que la durée de l'événement change dans Google. Un champ au format « durée » d'Asana (suivi du temps) reçoit des minutes, l'unité qu'Asana y stocke.
-
-- L'extension ne crée jamais ce champ : sans lui, rien n'est fait.
-- Sens unique, Google → Asana : modifier la Durée dans Asana ne change pas l'événement, et une valeur saisie à la main dans Asana n'est remplacée que si la durée de l'événement change ensuite dans Google.
-- Un événement sur toute la journée n'a pas de durée : le champ n'est pas rempli.
-- Un événement créé depuis Asana ne remplit pas la Durée à sa création ; elle suit ensuite les changements de durée faits dans Google.
+**Champ « Durée estimé »** (espace L&M Design, repéré par son identifiant, jamais par son nom) : il reçoit la durée de l'événement **en heures**, à 2 décimales (0,25 = 15 min, 1,5 = 1 h 30), à la création de la tâche puis chaque fois que la durée de l'événement change dans Google. Il sert aussi dans l'autre sens (voir « Heures » plus bas). L'extension ne crée jamais ce champ : sans lui, rien n'est fait. Un événement sur toute la journée n'a pas de durée : le champ n'est pas rempli.
 
 ### Asana → Google Agenda
 
 Dans un **projet coché**, une tâche modifiée qui a une valeur **« Agenda »** mais pas encore de ligne `GCAL-ID` :
 
-- **avec une échéance** : un événement est créé dans l'agenda choisi, à la date d'échéance (toute la journée si l'échéance n'a pas d'heure, sinon 1 h), avec le nom et la description de la tâche. L'ID de la tâche est stocké dans `extendedProperties.private.asanaTaskId`, puis la ligne `GCAL-ID: <id>` est ajoutée à la fin de la description de la tâche ;
-- **sans échéance** : aucun événement ; le commentaire « Ajoute une échéance pour créer l'événement » est ajouté une seule fois.
+- **avec une échéance qui a une heure** : un événement est créé dans l'agenda choisi (fuseau America/Toronto) : **fin = échéance** ; **début = date de début** de la tâche si elle a une heure et vient avant l'échéance, sinon échéance − « Durée estimé », sinon échéance − 1 h. Exemple : début 16 h, échéance 16 h 30 → événement 16 h – 16 h 30. Il reprend le nom et la description de la tâche. L'ID de la tâche est stocké dans `extendedProperties.private.asanaTaskId`, puis la ligne `GCAL-ID: <id>` est ajoutée à la fin de la description de la tâche ;
+- **sans échéance, ou échéance sans heure** : aucun événement ; le commentaire « Ajoutez une échéance avec une heure pour créer l'événement » est ajouté une seule fois.
 
 ### Dans Asana : liste « Agenda Google »
 
 Ouvrez une tâche dans Asana : sous la ligne **Échéance** du panneau, la liste **« Agenda Google »** propose vos agendas Google modifiables.
 
-- **Tâche avec échéance** : choisir un agenda crée l'événement tout de suite (titre, date, description de la tâche) et ajoute la ligne `GCAL-ID` à la tâche.
-- **Tâche sans échéance** : le choix est gardé (« Créé dès qu'une échéance sera ajoutée ») ; l'événement est créé quelques secondes après l'ajout de l'échéance.
+- **Tâche avec échéance et heure** : choisir un agenda crée l'événement tout de suite (titre, date, description de la tâche) et ajoute la ligne `GCAL-ID` à la tâche.
+- **Tâche sans échéance avec heure** : le choix est gardé (« Créé dès qu'une échéance avec heure sera ajoutée ») ; l'événement est créé quelques secondes après l'ajout de l'heure d'échéance.
 - **Tâche déjà liée** : choisir un autre agenda y déplace l'événement. « Aucun » ne supprime jamais l'événement.
 - Aucune configuration : cela fonctionne pour toutes les tâches, dans tous les projets, sans rien cocher dans la popup.
 - Dans un projet coché dans la popup, la colonne « Agenda » d'Asana joue ce rôle : la liste de l'extension s'efface pour ne pas faire doublon.
@@ -160,16 +156,25 @@ Ses options sont **tous vos agendas Google où vous pouvez créer des événemen
 - **Quand** (sans serveur ; avec le serveur, voir [server/README.md](../server/README.md#ce-que-fait-le-serveur)) : toutes les **5 secondes tant que vous utilisez l'ordinateur** (mode rapide ; il se met en pause quand vous êtes absent ou que l'écran est verrouillé, et l'extension vérifie alors toutes les minutes), et environ 1,5 seconde après une action dans l'onglet Google Agenda. Chaque passage ne cherche que ce qui a changé : le projet affiché dans Asana (et ceux modifiés récemment) est relu à chaque passage, les autres projets une fois par minute ; une requête par agenda concerné. Puis une vérification complète de toutes les paires a lieu toutes les 30 minutes, par tranches de 30 paires pour ne pas retarder le reste (les paires de plus de 30 jours, une fois par jour). Ce qui a été relu est retenu même quand Chrome met l'extension en veille, pour ne pas tout relire à son réveil. Agendas et options du champ « Agenda » sont rafraîchis toutes les 5 minutes ; la liste des projets toutes les 30 minutes, et dès l'ouverture de la liste « Projet Asana » si elle date de plus de 10 minutes.
 - **Fiabilité** : en cas de coupure réseau, d'erreur serveur ou de limite de requêtes, l'opération est retentée (jusqu'à 3 fois, espacées). Une création qui a pu aboutir n'est jamais rejouée à l'aveugle : elle est vérifiée puis retentée au passage suivant, sans doublon. Dans Google Agenda, les événements existants sont notés dès l'ouverture de la fenêtre de création, pour reconnaître le nouvel événement même après un enregistrement très rapide ; en cas de doute, aucune tâche n'est créée plutôt qu'une tâche mal liée.
 - **Liaison** : uniquement par la ligne `GCAL-ID` de la tâche et l'identifiant d'événement enregistré (`asanaTaskId` pour les événements créés depuis Asana). **Jamais par titre.**
-- **Dates** : le côté modifié depuis la dernière synchronisation l'emporte ; si les deux ont changé, la modification la plus récente. La durée de l'événement est conservée.
+- **Heures** (fuseau America/Toronto, changement d'heure compris) : le côté modifié depuis la dernière synchronisation l'emporte ; si les deux ont changé, la modification la plus récente. Rien n'est écrit si la valeur est déjà la bonne.
+  - glisser l'événement : date de début et échéance de la tâche changent, même durée ;
+  - allonger ou raccourcir l'événement : échéance et « Durée estimé » changent ;
+  - changer la date de début ou l'échéance dans Asana : l'événement se déplace (règle de création ci-dessus) ;
+  - changer seulement « Durée estimé » dans Asana : la fin de l'événement = début + durée, et l'échéance de la tâche suit ;
+  - événement sur toute la journée : échéance sans heure (date seule).
+  - Une liaison créée avant la version 1.9 (échéance = début de l'événement) n'est pas réécrite tant que rien ne change ; au premier changement, la nouvelle règle s'applique.
 - **Agenda** : changer la valeur « Agenda » d'une tâche liée déplace l'événement vers le nouvel agenda.
+- **Retirer l'heure ou vider « Agenda » dans Asana** : par défaut, l'événement reste (une échéance sans heure le passe sur toute la journée). Avec la case de la popup **« Retirer l'événement de l'agenda quand l'heure ou l'agenda est retiré dans Asana »** (section Synchronisation, désactivée par défaut), l'événement est supprimé, la ligne `GCAL-ID` retirée de la tâche et un commentaire daté ajouté (le reste de la tâche est gardé).
+- **Avis aux invités** : toute modification d'un événement envoie un avis à ses invités s'il en a (autres que l'organisateur), sauf dans un agenda dont le nom contient « tâches à faire ».
 - **Nom, description, tâche terminée** (d'Asana vers Google uniquement) :
   - renommer la tâche renomme l'événement ;
   - terminer la tâche ajoute « ✓ » devant le titre de l'événement, la rouvrir le retire ;
   - modifier la description de la tâche remplace celle de l'événement, sans la ligne `GCAL-ID` ni les lignes « Lieu : » / « Visio : » qui reprennent le lieu et le lien de l'événement.
 
   Ces changements ne sont reportés que lorsqu'ils sont faits dans Asana : un titre ou une description modifiés dans Google restent tels quels (sans remonter dans Asana) jusqu'à la prochaine modification de la tâche. Les éléments déjà liés ne sont pas réécrits lors de la mise à jour de l'extension.
-- **Suppression** : si l'élément lié est supprimé d'un côté (confirmé au moins 2 minutes plus tard, le temps d'un « Annuler »), un commentaire est ajouté à la tâche, ou une note à la fin de la description de l'événement, une seule fois. La paire est signalée dans la popup (« Éléments liés supprimés ») et n'est plus synchronisée.
-- **Rien n'est jamais supprimé** : ni tâche, ni événement, ni champ, ni option.
+- **Événement supprimé** (confirmé au moins 2 minutes plus tard, le temps d'un « Annuler ») : la tâche reste à sa place, non cochée ; sa date de début et son échéance sont retirées, « Agenda » est vidé et la ligne `GCAL-ID` retirée ; « Durée estimé », responsable, priorité et le reste de la description sont gardés ; le commentaire « Événement retiré de l'agenda le <date> – échéance enlevée » est ajouté. La tâche peut ensuite recevoir un nouvel événement (« Agenda » + échéance avec heure). Ne sont **pas** des suppressions : déplacer l'événement dans un autre agenda, refuser une invitation. Pour une occurrence d'une série, seule sa tâche est concernée. Un événement récupéré de la corbeille n'est pas relié de nouveau.
+- **Tâche supprimée** : une note est ajoutée à la fin de la description de l'événement, une seule fois ; la paire est signalée dans la popup (« Éléments liés supprimés ») et n'est plus synchronisée.
+- **Rien n'est jamais supprimé**, ni tâche, ni champ, ni option ; un événement seulement avec la case de la popup décrite plus haut.
 
 ## Mettre à jour l'extension
 
@@ -216,10 +221,9 @@ Guide pas à pas (Windows et macOS), mise à jour et dépannage : **[server/READ
 **Synchronisation**
 - Événements récurrents : choisir un « Projet Asana » pour une série crée une tâche par occurrence des 4 semaines à venir, puis celles des occurrences suivantes au fil du temps (vérification au plus une fois par heure, ou dès que la série change). Chaque tâche n'est liée qu'à son occurrence : la modifier (échéance, nom, description, terminée) ne change que cette occurrence, et une occurrence modifiée dans Google met à jour sa seule tâche ; une occurrence ne peut pas changer d'agenda depuis Asana (avertissement dans la popup). Si l'heure de toute la série change, chaque tâche suit son occurrence décalée d'autant ; une occurrence supprimée, ou la série entière, suit le flux de suppression habituel (commentaire dans la tâche). Une modification « cette occurrence et les suivantes » scinde la série dans Google : les occurrences suivantes sont signalées supprimées et la nouvelle série n'est pas liée. Enregistrer une seule occurrence (page d'édition d'une occurrence) crée une seule tâche. Une série liée à une seule tâche avant cette version le reste : changer son échéance dans Asana ne déplace pas la série (avertissement dans la popup).
 - Changer l'agenda, le titre ou la description d'un événement dans Google ne met pas à jour la tâche Asana (seul le sens Asana → Google est géré pour ces champs).
-- Champ « Durée » : repéré par son nom (un champ renommé autrement n'est plus rempli) ; un champ de moindre précision reçoit la valeur arrondie comme Asana l'affiche (1 h 20 donne 1,3 avec une décimale). Une liaison antérieure à cette version ne remplit la Durée qu'au premier changement de durée de l'événement.
+- Champs « Durée estimé », « L&M Priorité » et « Agenda » : repérés par leur identifiant dans l'espace L&M Design (`background/fields.js`). Dans un autre espace, « Agenda » est retrouvé (ou créé) par son nom et « Durée estimé » n'est pas rempli.
 - Une description reportée depuis Asana est du texte simple : la mise en forme (gras, liens cliquables) de la description de l'événement est remplacée.
-- Les invités d'un événement déplacé depuis Asana ne reçoivent pas d'e-mail de mise à jour.
-- Retirer l'échéance d'une tâche ne modifie pas l'événement.
+- Retirer l'échéance d'une tâche ne modifie pas l'événement (sauf avec la case « Retirer l'événement… » de la popup).
 - Effacer la ligne `GCAL-ID` d'une tâche rompt la liaison (signalé dans la popup) ; la tâche ne recrée pas d'événement d'elle-même.
 - Seules les tâches **modifiées** sont examinées pour créer un événement : une tâche ancienne qui a déjà « Agenda » et une échéance doit être modifiée une fois (par exemple en rechoisissant son agenda).
 - Les tâches terminées ne créent pas d'événement.
@@ -264,6 +268,7 @@ config.example.js        Modèle à copier en config.js (ID client Asana)
 background.js            Service worker : configuration, alarmes, messages
 background/
   log.js                 Journal des dernières erreurs
+  fields.js              Fuseau (America/Toronto) et identifiants des champs Asana (Durée estimé, L&M Priorité, Agenda)
   google.js              Connexion Google et appels Calendar API v3
   asana.js               Connexion Asana (OAuth PKCE) et appels API, gestion des 429
   cache.js               Cache des projets et des agendas

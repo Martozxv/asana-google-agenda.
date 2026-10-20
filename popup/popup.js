@@ -13,6 +13,7 @@ const STORAGE_KEYS = [
   'asanaClientSecret',
   'syncedProjects',
   'autoAgendaMyProjects',
+  'removeEventWhenUnscheduled',
   'excludedCalendars',
   'agendaFieldPending',
   'cacheRefreshedAt',
@@ -89,7 +90,7 @@ function serverStateOf(local) {
 // cet ordinateur.
 const SERVER_OWNED_KEYS = [
   'googleConnected', 'googleAccount', 'googleCalendars', 'asanaAuth', 'asanaAccount', 'asanaProjects',
-  'syncedProjects', 'autoAgendaMyProjects', 'excludedCalendars', 'agendaFieldPending', 'cacheRefreshedAt',
+  'syncedProjects', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled', 'excludedCalendars', 'agendaFieldPending', 'cacheRefreshedAt',
   'lastSync', 'pairs',
 ];
 
@@ -391,6 +392,7 @@ async function render(changedKeys) {
   const autoProjects = document.getElementById('auto-projects');
   autoProjects.checked = data.autoAgendaMyProjects !== false;
   autoProjects.disabled = !data.asanaAuth;
+  document.getElementById('remove-unscheduled').checked = data.removeEventWhenUnscheduled === true;
   if (touches(PENDING_KEYS)) renderAgendaPending(data);
   if (touches(PROJECT_KEYS)) renderProjects(data);
   if (touches(CALENDAR_KEYS)) renderCalendars(data);
@@ -524,6 +526,10 @@ document.getElementById('calendars').addEventListener('change', (event) => {
 
 document.getElementById('auto-projects').addEventListener('change', (event) => {
   send('setAutoAgendaProjects', { enabled: event.currentTarget.checked }).catch(() => render());
+});
+
+document.getElementById('remove-unscheduled').addEventListener('change', (event) => {
+  send('setRemoveEventWhenUnscheduled', { enabled: event.currentTarget.checked }).catch(() => render());
 });
 
 document.getElementById('projects').addEventListener('change', () => {

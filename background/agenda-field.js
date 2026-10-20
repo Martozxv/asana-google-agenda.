@@ -56,9 +56,21 @@ async function saveAgendaField(workspaceGid, entry) {
   await chrome.storage.local.set({ agendaFields });
 }
 
+// Espaces déjà vérifiés sans le champ « Agenda » connu (AGENDA_FIELD_GID) :
+// pas de nouvelle lecture de la liste des champs (mémoire du service worker).
+const workspacesWithoutKnownAgenda = new Set();
+
 // Renvoie le champ « Agenda » de l'espace (déjà lié, ou existant à rattacher),
-// ou null s'il n'existe pas encore.
+// ou null s'il n'existe pas encore. Dans l'espace qui a le champ connu
+// (AGENDA_FIELD_GID, fields.js), c'est toujours lui ; ailleurs, recherche par nom.
 async function findAgendaField(workspaceGid, workspaceName, stored) {
+  let listed = null;
+  if (stored?.fieldGid && stored.fieldGid !== AGENDA_FIELD_GID && !workspacesWithoutKnownAgenda.has(workspaceGid)) {
+    listed = await asanaGetAll(`/workspaces/${workspaceGid}/custom_fields`, { opt_fields: AGENDA_FIELD_OPT_FIELDS });
+    const known = listed.find((field) => field.gid === AGENDA_FIELD_GID);
+    if (known) return known;
+    workspacesWithoutKnownAgenda.add(workspaceGid);
+  }
   if (stored?.fieldGid) {
     try {
       return await asanaRequest('GET', `/custom_fields/${stored.fieldGid}`, {
@@ -71,9 +83,11 @@ async function findAgendaField(workspaceGid, workspaceName, stored) {
     }
   }
 
-  const fields = await asanaGetAll(`/workspaces/${workspaceGid}/custom_fields`, {
+  const fields = listed || await asanaGetAll(`/workspaces/${workspaceGid}/custom_fields`, {
     opt_fields: AGENDA_FIELD_OPT_FIELDS,
   });
+  const known = fields.find((field) => field.gid === AGENDA_FIELD_GID);
+  if (known) return known;
   const matches = fields.filter((field) => isAgendaFieldName(field.name));
   if (matches.length > 1) {
     throw new Error(`plusieurs champs « Agenda » existent : renommez ceux qui ne doivent pas servir à l’extension.`);

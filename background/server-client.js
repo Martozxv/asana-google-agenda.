@@ -14,7 +14,7 @@
 // liaisons et réglages existants (les siens priment en cas de doublon).
 const LOCAL_STATE_KEYS = [
   'pairs', 'taskCalendarChoices', 'dueReminders', 'pendingEventCreations', 'agendaFields', 'seriesLinks', 'pendingTaskMoves',
-  'syncedProjects', 'excludedProjects', 'excludedCalendars', 'autoAgendaMyProjects',
+  'syncedProjects', 'excludedProjects', 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled',
 ];
 
 // Retour au mode local : données du serveur recopiées ici (voir mergeServerState).
@@ -23,7 +23,7 @@ const SERVER_REPLACED_KEYS = ['pendingEventCreations', 'pendingTaskMoves'];
 // Liaisons et mémoires : réunies, celles du serveur priment.
 const SERVER_MERGED_KEYS = ['pairs', 'taskCalendarChoices', 'dueReminders', 'agendaFields', 'seriesLinks'];
 // Réglages : ceux du serveur sont les plus récents (la popup les lui envoyait).
-const SERVER_SETTING_KEYS = ['syncedProjects', 'excludedProjects', 'excludedCalendars', 'autoAgendaMyProjects'];
+const SERVER_SETTING_KEYS = ['syncedProjects', 'excludedProjects', 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled'];
 
 let serverModeActive = false;
 

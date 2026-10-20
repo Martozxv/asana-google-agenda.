@@ -11,6 +11,7 @@ try {
 
 importScripts(
   'background/log.js',
+  'background/fields.js',
   'background/google.js',
   'background/asana.js',
   'background/cache.js',

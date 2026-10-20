@@ -1,8 +1,8 @@
 // Liste « Agenda Google » du panneau de tâche Asana (content/asana.js).
 // Choisir un agenda :
 // - tâche déjà liée : l'événement est déplacé dans cet agenda (jamais supprimé) ;
-// - tâche avec échéance : l'événement est créé tout de suite ;
-// - tâche sans échéance : le choix est gardé, l'événement est créé par le
+// - tâche avec échéance et heure : l'événement est créé tout de suite ;
+// - tâche sans échéance avec heure : le choix est gardé, l'événement est créé par le
 //   cycle de synchronisation dès qu'une échéance est ajoutée.
 //
 // Stockage (chrome.storage.local) :
@@ -43,7 +43,7 @@ async function asanaTaskCalendarState(taskGid) {
     linked: Boolean(eventId),
     calendarId,
     pending: !eventId && Boolean(choice),
-    hasDue: Boolean(dateFromTask(task)),
+    hasDue: Boolean(task.due_at),
     completed: Boolean(task.completed),
     nativeField: await hasNativeAgendaField(task),
   };
@@ -101,7 +101,7 @@ function setAsanaTaskCalendar(taskGid, calendarId) {
       if (pairs[taskGid]?.broken) delete pairs[taskGid];
       taskCalendarChoices[taskGid] = { calendarId, projectGid: firstProjectOf(task), since: new Date().toISOString() };
       await chrome.storage.local.set({ pairs, taskCalendarChoices });
-      if (dateFromTask(task) && !task.completed) {
+      if (task.due_at && !task.completed) {
         await createEventForTask(taskGid, firstProjectOf(task), pairs);
         await chrome.storage.local.set({ pairs });
       }

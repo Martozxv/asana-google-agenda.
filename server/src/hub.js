@@ -28,7 +28,7 @@ globalThis.syncSettings = { quietProjectPollMs: 60 * 1000, quietCalendarPollMs: 
 // État renvoyé à l'extension (copie pour la popup) : jamais les jetons.
 const STATE_KEYS = [
   'googleConnected', 'googleAccount', 'googleCalendars', 'asanaAuth', 'asanaAccount', 'asanaProjects',
-  'asanaProjectsRefreshedAt', 'syncedProjects', 'excludedProjects', 'autoAgendaMyProjects', 'excludedCalendars',
+  'asanaProjectsRefreshedAt', 'syncedProjects', 'excludedProjects', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled', 'excludedCalendars',
   'agendaFieldPending', 'cacheRefreshedAt', 'lastSync', 'pairs', 'errors',
 ];
 
@@ -42,7 +42,7 @@ const IMPORT_OBJECT_KEYS = [
 ];
 const IMPORT_LIST_KEYS = ['syncedProjects', 'excludedProjects'];
 // Données recopiées sur l'ordinateur qui cesse d'utiliser le serveur (voir exportState).
-const EXPORT_KEYS = [...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', 'autoAgendaMyProjects'];
+const EXPORT_KEYS = [...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled'];
 
 // Actions de simple lecture : permises en pause, sans passage de synchronisation après elles.
 const READ_ONLY_ACTIONS = new Set(['getEventLink', 'getAsanaTaskCalendar', 'getParentTasks']);
@@ -303,7 +303,7 @@ export class SyncHub {
   // serveur priment en cas de doublon (plusieurs ordinateurs).
   async importLocalState(state) {
     if (!isPlainObject(state)) throw new Error('État local invalide.');
-    const current = await chrome.storage.local.get([...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', 'autoAgendaMyProjects']);
+    const current = await chrome.storage.local.get([...IMPORT_OBJECT_KEYS, ...IMPORT_LIST_KEYS, 'excludedCalendars', 'autoAgendaMyProjects', 'removeEventWhenUnscheduled']);
     const update = {};
     for (const key of IMPORT_OBJECT_KEYS) {
       if (isPlainObject(state[key])) update[key] = { ...state[key], ...(current[key] || {}) };
@@ -318,6 +318,9 @@ export class SyncHub {
     }
     if (current.autoAgendaMyProjects === undefined && typeof state.autoAgendaMyProjects === 'boolean') {
       update.autoAgendaMyProjects = state.autoAgendaMyProjects;
+    }
+    if (current.removeEventWhenUnscheduled === undefined && typeof state.removeEventWhenUnscheduled === 'boolean') {
+      update.removeEventWhenUnscheduled = state.removeEventWhenUnscheduled;
     }
     await chrome.storage.local.set(update);
     await this.scheduleSoon(FOLLOW_UP_DELAY_MS);

@@ -292,22 +292,22 @@ function taskNotesFromEvent(event) {
     .join('\n\n');
 }
 
-// Colonnes « Agenda » et « Durée » du projet, lues en un seul appel ; le champ
-// « Durée » est trouvé même sans « Agenda ». Renvoie { agenda, duration } :
-// agenda = { fieldGid, optionGid } si le projet porte le champ et que l'agenda
-// a son option ; duration = champ numérique « Durée » (sync.js) ; sinon null.
+// Colonnes « Agenda » et « Durée estimé » du projet, lues en un seul appel.
+// Renvoie { agenda, duration } : agenda = { fieldGid, optionGid } si le projet
+// porte le champ et que l'agenda a son option ; duration = true si le projet a
+// « Durée estimé » (DURATION_FIELD_GID, fields.js).
 async function projectFieldsForTask(project, calendarId, taskName) {
   const { agendaFields = {}, excludedCalendars = [] } = await chrome.storage.local.get(['agendaFields', 'excludedCalendars']);
   let fields;
   try {
     const settings = await asanaGetAll(`/projects/${project.gid}/custom_field_settings`, {
-      opt_fields: 'custom_field.gid,custom_field.name,custom_field.resource_subtype,custom_field.format,custom_field.precision',
+      opt_fields: 'custom_field.gid',
     });
     fields = settings.map((setting) => setting.custom_field).filter(Boolean);
   } catch (error) {
     // Colonnes illisibles : la tâche est créée quand même, sans ces valeurs.
-    await logError('Google Agenda → Asana', `Tâche « ${taskName} » créée sans « Agenda » ni « Durée » : colonnes du projet « ${project.name} » illisibles (${error.message}).`);
-    return { agenda: null, duration: null };
+    await logError('Google Agenda → Asana', `Tâche « ${taskName} » créée sans « Agenda » ni « Durée estimé » : colonnes du projet « ${project.name} » illisibles (${error.message}).`);
+    return { agenda: null, duration: false };
   }
 
   let agenda = null;
@@ -322,7 +322,7 @@ async function projectFieldsForTask(project, calendarId, taskName) {
       await logError('Google Agenda → Asana', `Tâche « ${taskName} » créée sans valeur « Agenda » : le projet « ${project.name} » n’a pas encore la colonne « Agenda » (cochez-le dans la popup) ou l’agenda n’a pas d’option.`);
     }
   }
-  return { agenda, duration: durationFieldOf(fields) };
+  return { agenda, duration: fields.some((field) => field.gid === DURATION_FIELD_GID) };
 }
 
 // Tâche ajoutée à une section de son projet. Un échec ne recrée rien : la
@@ -342,11 +342,15 @@ async function addTaskToSection(taskGid, sectionGid, taskName) {
 async function createTaskFromEvent(event, calendarId, project, fields, sectionGid = null, parentGid = null) {
   const name = event.summary?.trim() || '(Sans titre)';
   const body = { name, projects: [project.gid], notes: taskNotesFromEvent(event) };
-  if (event.start?.dateTime) body.due_at = new Date(event.start.dateTime).toISOString();
-  else if (event.start?.date) body.due_on = event.start.date;
+  // D1 : start_at = début, due_at = fin ; toute la journée : due_on seulement.
+  const times = timesFromEvent(event);
+  if (times?.kind === 'dateTime') {
+    if (times.start < times.end) body.start_at = times.start;
+    body.due_at = times.end;
+  } else if (times) body.due_on = times.value;
   if (parentGid) {
     // Sous-tâche : seulement sous sa tâche parente (hors de tout projet, donc
-    // sans colonnes « Agenda » ni « Durée », qui appartiennent aux projets).
+    // sans colonnes « Agenda » ni « Durée estimé », qui appartiennent aux projets).
     delete body.projects;
     const task = await asanaRequest('POST', `/tasks/${parentGid}/subtasks`, { body, query: { opt_fields: 'gid,name' } });
     return { task, agendaOptionGid: null, sectionGid: null, parentGid };
@@ -355,13 +359,13 @@ async function createTaskFromEvent(event, calendarId, project, fields, sectionGi
   if (fields === undefined) fields = await projectFieldsForTask(project, calendarId, name);
   const customFields = {};
   if (fields.agenda) customFields[fields.agenda.fieldGid] = fields.agenda.optionGid;
-  // Durée en heures, pour un événement avec heure seulement.
-  const minutes = eventDurationMinutes(event);
-  if (fields.duration && minutes !== null) customFields[fields.duration.gid] = durationFieldValue(fields.duration, minutes);
+  // « Durée estimé » en heures, pour un événement avec heure seulement.
+  if (fields.duration && times?.kind === 'dateTime') customFields[DURATION_FIELD_GID] = hoursFromMinutes(minutesBetween(times.start, times.end));
   if (Object.keys(customFields).length) body.custom_fields = customFields;
   const task = await asanaRequest('POST', '/tasks', { body, query: { opt_fields: 'gid,name' } });
   const inSection = sectionGid ? await addTaskToSection(task.gid, sectionGid, name) : false;
-  return { task, agendaOptionGid: fields.agenda?.optionGid ?? null, sectionGid: inSection ? sectionGid : null };
+  const estimate = customFields[DURATION_FIELD_GID] > 0 ? customFields[DURATION_FIELD_GID] : null;
+  return { task, agendaOptionGid: fields.agenda?.optionGid ?? null, sectionGid: inSection ? sectionGid : null, estimate };
 }
 
 // Paire d'un événement (ou d'une occurrence) et de sa nouvelle tâche.
@@ -381,8 +385,8 @@ function newPair(event, calendarId, project, created, seriesStart) {
     // Occurrence d'une série : série, début d'origine et début de la série (voir sync.js).
     ...occurrenceFields(event),
     ...(event.recurringEventId && seriesStart ? { seriesStart } : {}),
-    // État commun de départ : date et durée de l'événement (sync.js).
-    synced: { date: dateKey(dateFromEvent(event)), agendaOptionGid: created.agendaOptionGid, duration: eventDurationMinutes(event) },
+    // État commun de départ : heures de l'événement et « Durée estimé » écrite (sync.js).
+    synced: { date: timesKey(timesFromEvent(event)), agendaOptionGid: created.agendaOptionGid, estimate: created.estimate ?? null },
   };
 }
 
@@ -809,7 +813,7 @@ async function extendSeries(seriesId, link, pairs, knownMaster = null) {
       requestSyncContinuation();
       return { created, stopped: true };
     }
-    // Mêmes colonnes « Agenda » et « Durée » pour toutes les occurrences : une
+    // Mêmes colonnes « Agenda » et « Durée estimé » pour toutes les occurrences : une
     // seule lecture du projet. Section du lien (choisie ou changée depuis Google Agenda).
     if (fields === undefined) fields = await projectFieldsForTask(project, master.calendarId, link.name);
     const createdTask = await createTaskFromEvent(instance, master.calendarId, project, fields, link.sectionGid || null);

@@ -82,6 +82,11 @@ const sharedActions = {
         }
       },
     },
+    // D4 : heure ou « Agenda » retiré dans Asana → événement retiré (désactivé par défaut, sync.js).
+    setRemoveEventWhenUnscheduled: {
+      source: 'Synchronisation',
+      run: ({ enabled }) => chrome.storage.local.set({ removeEventWhenUnscheduled: enabled === true }),
+    },
     createAgendaField: {
       source: 'Champ Agenda',
       run: ({ workspaceGid }) => createAgendaField(String(workspaceGid)),

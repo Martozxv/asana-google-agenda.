@@ -1,6 +1,7 @@
 // Asana → Google Agenda : une tâche d'un projet coché qui a une valeur
-// « Agenda » mais pas encore de ligne GCAL-ID donne un événement dans l'agenda
-// choisi, à sa date d'échéance. Appelé par le cycle de synchronisation (sync.js).
+// « Agenda », une échéance AVEC heure (due_at) mais pas encore de ligne GCAL-ID
+// donne un événement dans l'agenda choisi (heures : timesFromTask, sync.js).
+// Échéance sans heure : pas d'événement, un commentaire une seule fois. Appelé par le cycle de synchronisation (sync.js).
 // Sans agenda choisi (« — »), une tâche ne va dans aucun agenda.
 //
 // Stockage (chrome.storage.local) :
@@ -11,8 +12,8 @@
 // Agenda retenu, par priorité : colonne « Agenda » de la tâche, puis agenda
 // choisi dans la liste « Agenda Google » de la page Asana.
 
-const DUE_DATE_REMINDER = 'Ajoute une échéance pour créer l\'événement';
-const TASK_CREATE_FIELDS = 'name,notes,html_notes,completed,due_on,due_at,modified_at,workspace,custom_fields.gid,custom_fields.enum_value.gid';
+const DUE_DATE_REMINDER = 'Ajoutez une échéance avec une heure pour créer l’événement';
+const TASK_CREATE_FIELDS = 'name,notes,html_notes,completed,due_on,due_at,start_at,modified_at,workspace,custom_fields.gid,custom_fields.enum_value.gid,custom_fields.number_value';
 
 // Version (modified_at) de chaque tâche déjà examinée sans rien à créer : le
 // mode rapide ne la relit pas tant qu'elle ne change pas (mémoire du service worker).
@@ -22,12 +23,12 @@ function escapeXml(text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function newEventTimes(date) {
-  const times = eventTimesFromDate(date, {});
-  for (const part of [times.start, times.end]) {
+function newEventTimes(times) {
+  const result = eventTimesFor(times);
+  for (const part of [result.start, result.end]) {
     for (const key of Object.keys(part)) if (part[key] === null) delete part[key];
   }
-  return times;
+  return result;
 }
 
 // Valeur de la colonne « Agenda » pour un agenda Google, si la tâche a cette
@@ -116,7 +117,8 @@ async function createEventForTask(taskGid, projectGid, pairs) {
   const task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: TASK_CREATE_FIELDS } });
   if (task.completed || parseGcalId(task.notes)) return 0;
 
-  const date = dateFromTask(task);
+  // D2 : seulement avec une échéance qui a une heure.
+  const times = task.due_at ? timesFromTask(task) : null;
   const agenda = await agendaOptionOfTask(task);
   let calendarId = agenda.calendarId;
   let agendaToSet = null;
@@ -124,13 +126,13 @@ async function createEventForTask(taskGid, projectGid, pairs) {
     if (!calendarId) {
       throw new Error('la valeur « Agenda » ne correspond à aucun agenda Google connu : cliquez sur « Actualiser » dans la popup.');
     }
-    if (!date) return remindDueDate(task);
+    if (!times) return remindDueDate(task);
   } else {
     // Sans « Agenda » : seulement un agenda choisi dans la page Asana, et avec
     // une échéance. Rien de choisi : aucun agenda.
     const { taskCalendarChoices = {} } = await chrome.storage.local.get('taskCalendarChoices');
     calendarId = taskCalendarChoices[taskGid]?.calendarId;
-    if (!calendarId || !date) return 0;
+    if (!calendarId || !times) return 0;
     const calendars = await writableCalendars();
     if (!calendars.some((calendar) => calendar.id === calendarId)) {
       throw new Error('l’agenda choisi n’existe plus ou n’est plus modifiable : choisissez-en un autre.');
@@ -149,13 +151,16 @@ async function createEventForTask(taskGid, projectGid, pairs) {
       pending[taskGid] = { ...(pending[taskGid] || { projectGid, name: task.name, since: new Date().toISOString() }), attempted: true };
     });
     const description = eventDescriptionFromTask(task.notes, {});
+    // Corps de l'événement : à compléter ici (titre, description, invités… D2).
+    const eventBody = {
+      summary: eventTitleForTask(task),
+      ...(description ? { description } : {}),
+      ...newEventTimes(times),
+      extendedProperties: { private: { asanaTaskId: task.gid } },
+    };
     const event = await googleRequest('POST', `/calendars/${encodeURIComponent(calendarId)}/events`, {
-      body: {
-        summary: eventTitleForTask(task),
-        ...(description ? { description } : {}),
-        ...newEventTimes(date),
-        extendedProperties: { private: { asanaTaskId: task.gid } },
-      },
+      query: { sendUpdates: await sendUpdatesFor(eventBody, calendarId) },
+      body: eventBody,
     });
     found = { event, calendarId };
   }
@@ -180,12 +185,10 @@ async function createEventForTask(taskGid, projectGid, pairs) {
     workspaceGid: task.workspace?.gid ?? null,
     name: task.name,
     // Si l'événement retrouvé n'est pas dans l'agenda choisi, le cycle suivant le déplacera.
-    // Durée de l'événement créé : rien n'est écrit dans « Durée » tant qu'elle
-    // ne change pas dans Google (sync.js).
     synced: {
-      date: dateKey(dateFromEvent(found.event)),
+      date: timesKey(timesFromEvent(found.event)),
       agendaOptionGid: found.calendarId === calendarId ? optionGid : null,
-      duration: eventDurationMinutes(found.event),
+      estimate: estimateHoursOf(task),
     },
   };
   return 1;
