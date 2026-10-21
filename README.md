@@ -59,7 +59,7 @@ flowchart LR
 
 En vidéo (1 min, avec voix off) : [motion-design/installation.mp4](motion-design/installation.mp4), version légère : [installation-leger.mp4](motion-design/installation-leger.mp4).
 
-1. Téléchargez le zip de la dernière version, [asana-google-agenda-1.9.1.zip](https://github.com/Bomboclqte/asana-google-agenda./releases/download/v1.9.1/asana-google-agenda-1.9.1.zip) (voir la [page de la release](https://github.com/Bomboclqte/asana-google-agenda./releases/tag/v1.9.1)), décompressez-le et placez le dossier à son emplacement définitif.
+1. Téléchargez le zip de la dernière version, [asana-google-agenda-1.9.9.zip](https://github.com/Bomboclqte/asana-google-agenda./releases/download/v1.9.9/asana-google-agenda-1.9.9.zip) (voir la [page de la release](https://github.com/Bomboclqte/asana-google-agenda./releases/tag/v1.9.9)), décompressez-le et placez le dossier à son emplacement définitif.
 2. Dans `chrome://extensions`, activez le **Mode développeur**, puis cliquez sur **Charger l'extension non empaquetée** et choisissez le dossier.
 3. Copiez `config.example.js` en `config.js` (déjà fait dans le zip de la release).
 4. Créez les identifiants de connexion Google (Google Cloud) et Asana (Asana Developer Console), puis connectez les deux comptes dans la popup de l'extension.
