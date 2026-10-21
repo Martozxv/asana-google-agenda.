@@ -358,6 +358,12 @@
     return pickerOptionsCache.get(projectGid).promise;
   }
 
+  // « Nom — courriel » ; le courriel seul si le nom manque ou est le courriel.
+  function memberLabel({ name, email }) {
+    if (!email) return name;
+    return !name || name.toLowerCase() === email.toLowerCase() ? email : `${name} — ${email}`;
+  }
+
   function fillSelect(select, options, value) {
     select.replaceChildren(...options);
     select.value = [...select.options].some((option) => option.value === value) ? value : select.options[0]?.value ?? '';
@@ -391,7 +397,7 @@
     const shown = (field) => (fieldsTouched.has(field) ? fields[field] || '' : linked ? KEEP : fields[field] || '');
     const members = options.members.some((member) => member.gid === options.me.gid) ? options.members : [options.me, ...options.members];
     fillSelect(row('assignee').querySelector('select'),
-      [...keep(), new Option('Aucun responsable', ''), ...members.map((member) => new Option(member.name, member.gid))], shown('assignee'));
+      [...keep(), new Option('Aucun responsable', ''), ...members.map((member) => new Option(memberLabel(member), member.gid))], shown('assignee'));
     fillSelect(row('priority').querySelector('select'),
       [...keep(), new Option('Aucune', ''), ...options.priorityOptions.map((option) => new Option(option.name, option.gid))], shown('priority'));
     const estimate = row('estimate').querySelector('input');
@@ -867,6 +873,9 @@
         return;
       }
       session.picker = session.picker || buildPicker();
+      // Page de modification : hauteur fixe sans défilement, champs côte à côte
+      // (sinon le bas du formulaire de Google sort de l'écran).
+      session.picker.classList.toggle('aga-asana-compact', editor.kind === 'page');
       point.parent.insertBefore(session.picker, point.before);
       fillPicker(session.picker.querySelector('#aga-asana-project'), session.projectsState);
     }

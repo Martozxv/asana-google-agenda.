@@ -6,7 +6,7 @@ Sans serveur, l'extension synchronise Asana et Google Agenda **tant que Chrome e
 - tous vos ordinateurs partagent **les mêmes liaisons** : pas de doublon, même si plusieurs ordinateurs sont allumés ;
 - l'extension reste indispensable : elle affiche la popup et les listes « Projet Asana » (dans Google Agenda) et « Agenda Google » (dans Asana), et transmet vos actions au serveur.
 
-Le serveur utilise le même moteur que l'extension (les fichiers `background/*.js`, assemblés à chaque déploiement) : mêmes règles, liaison uniquement par la ligne `GCAL-ID`, rien n'est jamais supprimé.
+Le serveur utilise le même moteur que l'extension (les fichiers `background/*.js`, assemblés à chaque déploiement) : mêmes règles, liaison uniquement par la ligne `GCAL-ID`, aucune tâche n'est jamais supprimée.
 
 Comptez environ 45 minutes la première fois. Aucune connaissance en programmation n'est nécessaire : il suffit de copier-coller quelques commandes.
 

@@ -338,10 +338,10 @@ function taskNotesFromEvent(event) {
     .join('\n\n');
 }
 
-// Colonnes « Agenda », « Durée estimé » et « L&M Priorité » du projet, lues en
-// un seul appel. Renvoie { agenda, duration, priority } : agenda = { fieldGid,
-// optionGid } si le projet porte le champ et que l'agenda a son option ;
-// duration / priority = true si le projet a ce champ (fields.js).
+// Colonnes « Agenda », « Durée estimé », « Estimated time » et « L&M Priorité » du
+// projet, lues en un seul appel. Renvoie { agenda, duration, estimatedTime, priority } :
+// agenda = { fieldGid, optionGid } si le projet porte le champ et que l'agenda a son
+// option ; duration / estimatedTime / priority = true si le projet a ce champ (fields.js).
 async function projectFieldsForTask(project, calendarId, taskName) {
   const { agendaFields = {}, excludedCalendars = [] } = await chrome.storage.local.get(['agendaFields', 'excludedCalendars']);
   let fields;
@@ -371,6 +371,7 @@ async function projectFieldsForTask(project, calendarId, taskName) {
   return {
     agenda,
     duration: fields.some((field) => field.gid === DURATION_FIELD_GID),
+    estimatedTime: fields.some((field) => field.gid === ESTIMATED_TIME_FIELD_GID),
     priority: fields.some((field) => field.gid === PRIORITY_FIELD_GID),
   };
 }
@@ -409,7 +410,7 @@ async function createTaskFromEvent(event, calendarId, project, fields, sectionGi
   // « Durée estimé » en heures : celle choisie, sinon celle d'un événement avec heure.
   const hours = typeof taskFields.estimateHours === 'number' ? Math.round(taskFields.estimateHours * 100) / 100
     : times?.kind === 'dateTime' ? hoursFromMinutes(minutesBetween(times.start, times.end)) : null;
-  if (fields.duration && hours !== null) customFields[DURATION_FIELD_GID] = hours;
+  if (fields.duration && hours !== null) Object.assign(customFields, durationFieldsFor(hours, fields.estimatedTime));
   if (fields.priority && taskFields.priorityOptionGid) customFields[PRIORITY_FIELD_GID] = taskFields.priorityOptionGid;
   const estimate = customFields[DURATION_FIELD_GID] > 0 ? customFields[DURATION_FIELD_GID] : null;
 
@@ -464,8 +465,9 @@ function newPair(event, calendarId, project, created, seriesStart) {
     // Occurrence d'une série : série, début d'origine et début de la série (voir sync.js).
     ...occurrenceFields(event),
     ...(event.recurringEventId && seriesStart ? { seriesStart } : {}),
-    // État commun de départ : heures de l'événement et « Durée estimé » écrite (sync.js).
-    synced: { date: timesKey(timesFromEvent(event)), agendaOptionGid: created.agendaOptionGid, estimate: created.estimate ?? null },
+    // État commun de départ : heures de l'événement, « Durée estimé » écrite et
+    // tâche non terminée (le « ✓ » suit même avant le premier passage, sync.js).
+    synced: { date: timesKey(timesFromEvent(event)), agendaOptionGid: created.agendaOptionGid, estimate: created.estimate ?? null, completed: false },
   };
 }
 
@@ -539,7 +541,7 @@ async function updateLinkedTaskFields(taskGid, eventId, taskFields) {
   const duration = customFieldOf(task.custom_fields, DURATION_FIELD_GID);
   if (duration && typeof taskFields.estimateHours === 'number') {
     const hours = Math.round(taskFields.estimateHours * 100) / 100;
-    if (duration.number_value !== hours) customFields[DURATION_FIELD_GID] = hours;
+    if (duration.number_value !== hours) Object.assign(customFields, durationFieldsFor(hours, Boolean(customFieldOf(task.custom_fields, ESTIMATED_TIME_FIELD_GID))));
   }
   const priority = customFieldOf(task.custom_fields, PRIORITY_FIELD_GID);
   if (priority && Object.hasOwn(taskFields, 'priorityOptionGid') && (priority.enum_value?.gid ?? null) !== taskFields.priorityOptionGid) {
@@ -1107,7 +1109,8 @@ async function completeLinkedTask(eventRef) {
 }
 
 // Listes « Responsable » et « L&M Priorité » de la page Google Agenda : membres
-// de l'espace du projet et options activées du champ PRIORITY_FIELD_GID, gardés
+// de l'espace du projet (nom et courriel : deux homonymes se distinguent ; sans
+// nom, le courriel), triés par nom, et options activées du champ PRIORITY_FIELD_GID, gardés
 // une heure en mémoire (service worker ou serveur). Lecture seule.
 const PICKER_OPTIONS_TTL_MS = 60 * 60 * 1000;
 const pickerOptionsCache = new Map();
@@ -1124,12 +1127,12 @@ async function pickerOptions(projectGid) {
   const { asanaProjects = [], asanaAccount } = await chrome.storage.local.get(['asanaProjects', 'asanaAccount']);
   const project = asanaProjects.find((candidate) => candidate.gid === projectGid);
   if (!project) throw new Error('projet Asana introuvable dans le cache : cliquez sur « Actualiser » dans la popup.');
-  const account = asanaAccount?.gid ? asanaAccount : await asanaRequest('GET', '/users/me', { query: { opt_fields: 'name' } });
+  const account = asanaAccount?.gid ? asanaAccount : await asanaRequest('GET', '/users/me', { query: { opt_fields: 'name,email' } });
   const members = await cachedPickerList(`members:${project.workspaceGid}`, async () =>
-    (await asanaGetAll('/users', { workspace: project.workspaceGid, opt_fields: 'name' }))
-      .filter((user) => user.name?.trim())
-      .map((user) => ({ gid: user.gid, name: user.name.trim() }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'fr')));
+    (await asanaGetAll('/users', { workspace: project.workspaceGid, opt_fields: 'name,email' }))
+      .filter((user) => user.name?.trim() || user.email)
+      .map((user) => ({ gid: user.gid, name: user.name?.trim() || user.email, email: user.email || null }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr') || (a.email || '').localeCompare(b.email || '')));
   const priorityOptions = await cachedPickerList('priority', async () => {
     const field = await asanaRequest('GET', `/custom_fields/${PRIORITY_FIELD_GID}`, {
       query: { opt_fields: 'enum_options.name,enum_options.color,enum_options.enabled' },
@@ -1137,7 +1140,7 @@ async function pickerOptions(projectGid) {
     return (field.enum_options || []).filter((option) => option.enabled !== false)
       .map((option) => ({ gid: option.gid, name: option.name, color: option.color || null }));
   });
-  return { me: { gid: account.gid, name: account.name || '' }, members, priorityOptions };
+  return { me: { gid: account.gid, name: account.name || '', email: account.email || null }, members, priorityOptions };
 }
 
 // Résultat de l'enregistrement renvoyé à l'onglet Google Agenda d'origine

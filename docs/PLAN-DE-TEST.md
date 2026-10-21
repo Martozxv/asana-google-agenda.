@@ -41,7 +41,7 @@ Dans l'espace **L&M Design** (les champs sont repérés par leur identifiant dan
 - [ ] Section **Synchronisation** : laissez **décochée** la case « Retirer l'événement de l'agenda quand l'heure ou l'agenda est retiré dans Asana » (elle est testée au point 5.8).
 - [ ] Pendant tout le test, ne choisissez la liste « Projet Asana » de Google Agenda que pour « TEST synchro », et la liste « Agenda Google » d'Asana que dans des tâches de ce projet.
 
-> Les éléments **déjà liés** dans vos vrais projets restent synchronisés par la version 1.9, même décochés : leur couleur peut suivre « L&M Priorité », et au premier changement d'heure la nouvelle règle (début, fin, durée) s'applique. Ils ne sont pas réécrits tant que rien ne change.
+> Les éléments **déjà liés** dans vos vrais projets restent synchronisés par la version 1.9, même décochés : leur couleur n'est plus jamais changée, et au premier changement d'heure la nouvelle règle (début, fin, durée) s'applique. Ils ne sont pas réécrits tant que rien ne change.
 
 ### 1.5 Si vous utilisez le serveur de synchronisation
 
@@ -120,9 +120,10 @@ Le serveur fait tourner sa propre copie du moteur : tant qu'il n'est pas redépl
   *Attendu* : l'événement est créé (14 h – 15 h).
 - [ ] **4.3 Titre et description.** Ouvrez l'événement de 2.1.
   *Attendu* : titre **« TEST synchro – Réviser le calendrier des livrables »** ; description avec « Ouvrir dans Asana : <lien> », « Projet : TEST synchro », « Responsable : … », « Durée estimée : 0,5 h », « Priorité : … » (si remplie), puis les notes de la tâche, **sans** la ligne GCAL-ID. La tâche reçoit la ligne `GCAL-ID: …`.
-- [ ] **4.4 Couleur.** Sur la tâche de 2.1, choisissez successivement L&M Priorité : Prioritaire, Tâche Prioritaire, Projet Prioritaire, Faible peut être repoussé, puis vide.
-  *Attendu* : rouge, orange, violet, gris, puis la couleur de l'agenda.
-- [ ] **4.5 Couleur vidée (à vérifier en vrai).** Après le dernier choix (vide), vérifiez que l'événement reprend bien la couleur de l'agenda et qu'aucune erreur n'apparaît dans la popup (Google doit accepter le retrait de la couleur).
+- [ ] **4.4 Couleur inchangée.** Sur la tâche de 2.1, choisissez successivement L&M Priorité : Prioritaire, Tâche Prioritaire, Projet Prioritaire, Faible peut être repoussé, puis vide.
+  *Attendu* : la couleur de l'événement ne change jamais ; seule la ligne « Priorité : … » de la description suit.
+- [ ] **4.5 Temps estimé.** Allongez l'événement de 2.1 d'une demi-heure dans Google Agenda.
+  *Attendu* : « Durée estimé » (Temps restant) passe à 1 et « Estimated time » (Temps estimé) à 1 h (60 min), si le projet a ces deux colonnes.
 - [ ] **4.6 « Marquer terminée ».** Cliquez sur un événement lié, puis **« Marquer terminée »**.
   *Attendu* : la tâche est cochée dans Asana ; le titre de l'événement prend « ✓ » ; l'événement reste.
 - [ ] **4.7 Responsable autre que vous.** Tâche avec Agenda, échéance avec heure et responsable une collègue.

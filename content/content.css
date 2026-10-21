@@ -20,6 +20,19 @@
   display: none !important;
 }
 
+/* Page de modification (hauteur fixe) : champs côte à côte, sur une ou deux lignes. */
+.aga-asana-picker.aga-asana-compact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+}
+
+.aga-asana-picker.aga-asana-compact > .aga-asana-row {
+  flex-wrap: nowrap;
+  margin-top: 0;
+}
+
 .aga-asana-row {
   display: flex;
   flex-wrap: wrap;

@@ -8,7 +8,7 @@
 // - nom, description et état « terminée » de la tâche → titre et description
 //   de l'événement (Asana → Google uniquement) ;
 // - événement supprimé → la tâche reste, sans dates, sans « Agenda » ni ligne
-//   GCAL-ID, avec un commentaire daté (D3) ; tâche supprimée → note dans l'événement ;
+//   GCAL-ID, avec un commentaire daté (D3) ; tâche supprimée → événement supprimé ;
 // - réglage removeEventWhenUnscheduled (popup, désactivé par défaut) : heure ou
 //   « Agenda » retiré dans Asana → événement retiré de l'agenda (D4).
 // - tâches à déplacer (série liée passée à un autre projet ou une autre
@@ -30,12 +30,11 @@
 //                        sectionGid? (section choisie depuis Google Agenda),
 //                        parentGid?, parentProjectGid? (sous-tâche créée ou déplacée depuis Google Agenda),
 //                        origin? ('asana' : événement créé depuis Asana, titre et description D2),
-//                        synced: { date, agendaOptionGid, name, completed, notesHash, estimate, colorId } | null,
+//                        synced: { date, agendaOptionGid, name, completed, notesHash, estimate } | null,
 //                        (dernier état commun ; name/completed/notesHash absents = à mémoriser ;
 //                        date : timesKey, « dateTime:<début>/<fin> » ou « date:<jour> » (ancienne
 //                        forme « dateTime:<début> » : paire d'avant la 1.9) ;
-//                        estimate : « Durée estimé » de la tâche en heures, null si vide, absent = inconnu ;
-//                        colorId : couleur posée selon « L&M Priorité », null si aucune)
+//                        estimate : « Durée estimé » de la tâche en heures, null si vide, absent = inconnu)
 //                        seriesId?, originalStart? (occurrence : série et début d'origine),
 //                        pendingDeletion?: { side, since }, broken?: { side, at, message },
 //                        invitedEmail? (responsable invité par l'extension, R4 ; synced.guest : responsable
@@ -335,6 +334,22 @@ async function sendUpdatesFor(event, calendarId) {
   return normalizedFieldName(name).includes('taches a faire') ? 'none' : 'all';
 }
 
+// Invitation (événement organisé par quelqu'un d'autre, guestsCanModify ou
+// non) : seul l'organisateur change titre, description, heures, invités ou
+// agenda. L'extension n'y écrit que la couleur (propre à cet agenda) ; ses
+// heures suivent toujours de Google vers Asana. Sans « organizer » (réponse
+// partielle) : traité comme un événement de la personne.
+function isOrganizedByOther(event) {
+  return Boolean(event?.organizer) && event.organizer.self !== true;
+}
+
+// Avis unique (pair.notice) : modification d'Asana non reportée dans une invitation.
+async function noteInvitation(pair, task) {
+  if (pair.notice === 'invitation') return;
+  pair.notice = 'invitation';
+  await logError('Synchronisation', `Tâche « ${task.name} » : l’événement lié est une invitation (organisé par quelqu’un d’autre), il n’est pas modifié depuis Asana ; ses heures suivent toujours dans la tâche.`);
+}
+
 // R4 : email du responsable à inviter. null : aucun responsable ou la personne
 // connectée ; undefined : inconnu (email absent, compte non lu) → rien à faire.
 async function assigneeGuestEmail(task) {
@@ -535,6 +550,11 @@ async function removeEventForUnscheduledTask(taskGid, task, pair, pairs, event, 
     }
     return 0;
   }
+  // Supprimer sa copie d'une invitation reviendrait à la refuser.
+  if (isOrganizedByOther(event)) {
+    await noteInvitation(pair, task);
+    return 0;
+  }
   const notes = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: 'notes,html_notes' } });
   if (parseGcalId(notes.notes) === event.id) {
     await asanaRequest('PUT', `/tasks/${taskGid}`, { body: notesWithoutGcalId(notes, event.id) });
@@ -553,8 +573,9 @@ async function removeEventForUnscheduledTask(taskGid, task, pair, pairs, event, 
 // Élément lié introuvable : confirmé à un passage ultérieur (le temps d'un
 // « Annuler »). Événement supprimé : D3 (unscheduleTaskAfterEventDeletion),
 // puis la paire est oubliée (la tâche pourra recevoir un nouvel événement).
-// Tâche supprimée : note dans l'événement, une seule fois, et la paire n'est
-// plus synchronisée (signalée dans la popup).
+// Tâche supprimée : l'événement lié est supprimé, puis la paire oubliée ;
+// série entière (liaison ancienne) : note dans l'événement, une seule fois, et
+// la paire n'est plus synchronisée (signalée dans la popup).
 async function handleMissingSide(taskGid, pair, side, pairs) {
   // Déjà signalée (commentaire ou note) : jamais une seconde fois.
   if (pair.broken) return 0;
@@ -584,14 +605,38 @@ async function handleMissingSide(taskGid, pair, side, pairs) {
       : `Tâche « ${name} » : l’événement Google Agenda lié a été supprimé ; la tâche n’était plus liée à cet événement, elle n’a pas été modifiée.`);
     return done ? 1 : 0;
   }
+  // Tâche supprimée (404 confirmé ; un 403 ou une panne n'arrive jamais ici).
+  // shortcut: seul l'agenda de la paire est relu (comme avant) ; un événement changé d'agenda juste avant n'est pas supprimé, chercher partout si cela arrive en vrai.
   const event = pair.calendarId ? await getEventOrNull(pair.calendarId, pair.eventId) : null;
-  if (event && event.status !== 'cancelled') {
-    const note = 'Note : la tâche Asana liée à cet événement a été supprimée. La synchronisation est arrêtée.';
-    await googleRequest('PATCH', eventPath(pair.calendarId, pair.eventId), {
-      query: { sendUpdates: await sendUpdatesFor(event, pair.calendarId) },
-      body: { description: [event.description, note].filter(Boolean).join('\n\n') },
-    });
+  const found = Boolean(event && event.status !== 'cancelled');
+  // Invitation d'une autre personne : jamais supprimée (l'organisateur serait
+  // prévenu d'un refus) ; seule la liaison est oubliée.
+  if (found && isOrganizedByOther(event)) {
+    delete pairs[taskGid];
+    await logError('Synchronisation', `Tâche « ${name} » supprimée dans Asana : l’invitation liée reste dans l’agenda (événement d’une autre personne).`);
+    return 0;
   }
+  // L'événement, ou sa seule occurrence, va dans la corbeille de Google ; une série
+  // entière liée à une seule tâche (liaison ancienne) jamais : note seulement.
+  if (!found || !event.recurrence || event.recurringEventId) {
+    if (found) {
+      try {
+        await googleRequest('DELETE', eventPath(pair.calendarId, pair.eventId), {
+          query: { sendUpdates: await sendUpdatesFor(event, pair.calendarId) },
+        });
+      } catch (error) {
+        if (error.status !== 404 && error.status !== 410) throw error;
+      }
+    }
+    delete pairs[taskGid];
+    await logError('Synchronisation', `Tâche « ${name} » supprimée dans Asana : ${found ? 'l’événement lié a été supprimé de l’agenda' : 'l’événement lié n’existait plus'}.`);
+    return found ? 1 : 0;
+  }
+  const note = 'Note : la tâche Asana liée à cet événement a été supprimée. La synchronisation est arrêtée.';
+  await googleRequest('PATCH', eventPath(pair.calendarId, pair.eventId), {
+    query: { sendUpdates: await sendUpdatesFor(event, pair.calendarId) },
+    body: { description: [event.description, note].filter(Boolean).join('\n\n') },
+  });
   const message = `Événement lié à « ${name} » : la tâche Asana a été supprimée (note ajoutée dans l’événement).`;
   delete pair.pendingDeletion;
   pair.broken = { side, at: new Date(now).toISOString(), message };
@@ -739,6 +784,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
         pair.notice = 'occurrence-agenda';
         await logError('Synchronisation', `Tâche « ${task.name} » : l’événement lié est une occurrence d’une série, il ne change pas d’agenda depuis Asana (déplacez toute la série dans Google Agenda).`);
       }
+    } else if (isOrganizedByOther(event)) {
+      await noteInvitation(pair, task);
     } else {
       event = await googleRequest('POST', `${eventPath(calendarId, event.id)}/move`, {
         query: { destination: agenda.calendarId, sendUpdates: await sendUpdatesFor(event, agenda.calendarId) },
@@ -769,18 +816,15 @@ async function syncPair(taskGid, candidate, pairs, context) {
   let notesHash = await hashText(pair.origin === 'asana' ? description : withoutGcalId(task.notes));
   const previous = pair.synced;
   const patch = {};
-  if (previous && previous.name !== undefined) {
-    const title = eventTitleForTask(task, pair);
-    if ((task.name !== previous.name || Boolean(task.completed) !== previous.completed) && event.summary !== title) {
-      patch.summary = title;
-    }
-    if (notesHash !== previous.notesHash && (event.description || '') !== description) patch.description = description;
+  // État « terminée » connu seul (tâche créée depuis Google Agenda, newPair) :
+  // le « ✓ » suit dès le premier passage, le nom et la description sont mémorisés.
+  const title = eventTitleForTask(task, pair);
+  const nameChanged = previous?.name !== undefined && task.name !== previous.name;
+  const completedChanged = previous?.completed !== undefined && Boolean(task.completed) !== previous.completed;
+  if ((nameChanged || completedChanged) && event.summary !== title) patch.summary = title;
+  if (previous?.name !== undefined && notesHash !== previous.notesHash && (event.description || '') !== description) {
+    patch.description = description;
   }
-  // Couleur selon « L&M Priorité » ; priorité vidée : seule la couleur posée
-  // ici est retirée (jamais une couleur choisie dans Google).
-  const colorId = priorityColorOf(task);
-  if (colorId && event.colorId !== colorId) patch.colorId = colorId;
-  else if (!colorId && previous?.colorId && event.colorId === previous.colorId) patch.colorId = null;
   // R4 (événement créé depuis Asana) : responsable changé depuis le dernier état
   // commun → le nouveau est invité, l'ancien retiré seulement si l'extension
   // l'avait ajouté. Sans état connu (paire plus ancienne) : mémorisé sans rien écrire.
@@ -794,12 +838,16 @@ async function syncPair(taskGid, candidate, pairs, context) {
     if (add || attendees.length !== (event.attendees || []).length) patch.attendees = attendees;
     nextInvited = add ? guest : null;
   }
+  if (isOrganizedByOther(event) && Object.keys(patch).length) {
+    for (const name of Object.keys(patch)) delete patch[name];
+    nextInvited = undefined;
+    await noteInvitation(pair, task);
+  }
   if (Object.keys(patch).length) {
     // Invité ajouté ou retiré : prévenu selon la liste avant et après.
     const notified = patch.attendees ? { attendees: [...(event.attendees || []), ...patch.attendees] } : event;
     event = await googleRequest('PATCH', eventPath(calendarId, event.id), {
-      // Couleur seule : propre à cet agenda, aucun avis aux invités.
-      query: { sendUpdates: Object.keys(patch).every((name) => name === 'colorId') ? 'none' : await sendUpdatesFor(notified, calendarId) },
+      query: { sendUpdates: await sendUpdatesFor(notified, calendarId) },
       body: patch,
     });
     // Écrit seulement après le PATCH réussi : sinon l'ancien invité reste reconnu comme ajouté par l'extension.
@@ -847,7 +895,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
     let winner;
     if (taskChanged && !eventChanged) winner = 'task';
     else if (eventChanged && !taskChanged) winner = 'event';
-    else winner = Date.parse(task.modified_at) > Date.parse(event.updated) ? 'task' : 'event';
+    // Invitation : l'heure de l'organisateur l'emporte toujours.
+    else winner = !isOrganizedByOther(event) && Date.parse(task.modified_at) > Date.parse(event.updated) ? 'task' : 'event';
 
     if (winner === 'event' && eventTimes) {
       // Une seule écriture, seulement de ce qui diffère (pas de ping-pong).
@@ -866,7 +915,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
       const field = customFieldOf(task.custom_fields, DURATION_FIELD_GID);
       if (field && eventMinutes !== null && (baseMinutes === null || eventMinutes !== baseMinutes)) {
         const hours = hoursFromMinutes(eventMinutes);
-        if (hours !== estimate) body.custom_fields = { [DURATION_FIELD_GID]: hours };
+        if (hours !== estimate) body.custom_fields = durationFieldsFor(hours, Boolean(customFieldOf(task.custom_fields, ESTIMATED_TIME_FIELD_GID)));
         syncedEstimate = hours > 0 ? hours : null;
         field.number_value = hours; // description et empreinte ci-dessous
       }
@@ -883,6 +932,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
           pair.notice = 'recurring';
           await logError('Synchronisation', `Tâche « ${task.name} » : l’événement lié est récurrent, sa date n’est pas modifiée depuis Asana.`);
         }
+      } else if (isOrganizedByOther(event)) {
+        await noteInvitation(pair, task);
       } else {
         event = await googleRequest('PATCH', eventPath(calendarId, event.id), {
           query: { sendUpdates: await sendUpdatesFor(event, calendarId) },
@@ -931,7 +982,6 @@ async function syncPair(taskGid, candidate, pairs, context) {
     completed: Boolean(task.completed),
     notesHash,
     estimate: syncedEstimate,
-    colorId,
     ...(pair.origin === 'asana' && (guest !== undefined ? guest : previous?.guest) !== undefined
       ? { guest: guest !== undefined ? guest : previous.guest } : {}),
     // Paire ancienne : durée gardée pour repérer un allongement (M2).
@@ -1048,14 +1098,15 @@ function requestSyncContinuation() {
 const fullCheckDone = new Set();
 
 // R6 : découverte des sous-tâches hors projet créées dans Asana (les listes des
-// projets ne les contiennent pas). Tour par tour : une liste des tâches
+// projets ne les contiennent pas), repli de searchSubtasks quand la recherche
+// d'Asana est refusée (offre gratuite). Tour par tour : une liste des tâches
 // ouvertes d'un projet coché à la fois, puis les sous-tâches (et
 // sous-sous-tâches) de ses tâches qui en ont, au plus SUBTASK_PARENTS_PER_PASS
 // lectures par passage, au plus une fois par minute ; un nouveau tour ne
 // commence que 15 minutes après le précédent (chaque parente lue au plus
 // toutes les 15 min). Seules les sous-tâches sans projet sont retenues ; elles
-// ne servent que si elles portent une valeur « Agenda » ou une ligne GCAL-ID.
-// shortcut: Asana ne semble pas donner de champs de projet à une sous-tâche hors projet (non vérifié en vrai) : la découverte est alors sans effet, à retirer si le plan de test le confirme.
+// ne servent que si elles portent une valeur « Agenda » ou une ligne GCAL-ID
+// (une sous-tâche hors projet garde les champs du projet de sa parente, vérifié en vrai).
 const SUBTASK_PARENTS_PER_PASS = 4;
 const SUBTASK_RUN_INTERVAL_MS = 60 * 1000;
 const SUBTASK_ROUND_MS = 15 * 60 * 1000;
@@ -1081,6 +1132,45 @@ async function discoverSubtasks(projectGids, onSubtask, now) {
       if (!subtask.completed && subtask.num_subtasks > 0) sweep.queue.push(subtask.gid);
       if (!(subtask.memberships || []).length) await onSubtask(subtask);
     }
+  }
+}
+
+// Sous-tâches hors projet modifiées, par la recherche d'Asana : une requête par
+// espace qui a la colonne « Agenda », au plus une fois par minute (même quand
+// le serveur espace les projets : aucun webhook de projet ne les couvre),
+// limitée aux sous-tâches qui ont une valeur « Agenda ». Point de reprise par
+// espace, gardé avec ceux des projets (clé « subtasks:<espace> »). Recherche
+// refusée (402 : offre gratuite ; 403) : l'espace passe à discoverSubtasks.
+// shortcut: une seule page de 100 résultats, les plus récents (la recherche n'a pas de pages), à découper par modified_at si plus de 100 sous-tâches changent entre deux recherches.
+const subtaskSearchRefused = new Set();
+
+async function searchSubtasks(agendaFields, onSubtask, startedAt, sinceIso) {
+  for (const [workspaceGid, entry] of Object.entries(agendaFields)) {
+    const key = `subtasks:${workspaceGid}`;
+    const polledAt = projectPolledAt.get(key);
+    if (!entry?.fieldGid || subtaskSearchRefused.has(workspaceGid)
+      || (polledAt && startedAt - polledAt < SUBTASK_RUN_INTERVAL_MS - QUIET_POLL_TOLERANCE_MS)) continue;
+    if (syncBudgetExhausted()) return;
+    const since = polledAt
+      ? new Date(Math.max(polledAt - SYNC_CLOCK_MARGIN_MS, startedAt - SYNC_MAX_LOOKBACK_MS)).toISOString()
+      : sinceIso;
+    let found;
+    try {
+      found = await asanaGetAll(`/workspaces/${workspaceGid}/tasks/search`, {
+        is_subtask: true,
+        [`custom_fields.${entry.fieldGid}.is_set`]: true,
+        'modified_at.after': since,
+        sort_by: 'modified_at',
+        opt_fields: TASK_SYNC_FIELDS,
+      });
+    } catch (error) {
+      if (error.status !== 402 && error.status !== 403) throw error;
+      subtaskSearchRefused.add(workspaceGid);
+      continue;
+    }
+    projectPolledAt.set(key, startedAt);
+    // Sous-tâche ajoutée à un projet : vue par la liste de ce projet.
+    for (const subtask of found) if (!(subtask.memberships || []).length) await onSubtask(subtask);
   }
 }
 
@@ -1278,6 +1368,7 @@ async function syncCycle() {
   // Projets calmes : au plus environ un relu par seconde (limite d'Asana : 150
   // requêtes par minute sur l'offre gratuite), même avec beaucoup de projets.
   const quietMs = Math.max(quietProjectPollMs(), projects.size * 1000);
+  let asanaBlocked = false;
   for (const projectGid of projects) {
     const polledAt = projectPolledAt.get(projectGid);
     const hot = (hotProjectsUntil.get(projectGid) || 0) > startedAt;
@@ -1319,8 +1410,11 @@ async function syncCycle() {
       }
       if (!isPermanentError(error)) complete = false;
       await logError('Synchronisation', `Projet Asana ${projectGid} : ${error.message}`);
-      // Asana bloqué : les projets suivants le seraient aussi.
-      if (error.status === 429) break;
+      // Asana bloqué : les projets suivants (et la recherche des sous-tâches) le seraient aussi.
+      if (error.status === 429) {
+        asanaBlocked = true;
+        break;
+      }
     }
   }
 
@@ -1350,18 +1444,24 @@ async function syncCycle() {
   }
 
   // 1 bis. Sous-tâches hors projet (R6), après les projets et avec de la marge
-  //    sous la limite d'appels du serveur : liées → vérifiées comme une paire ;
-  //    « Agenda » + échéance avec heure → événement créé (paire sans projet,
-  //    suivie par tâche).
-  if (!budgetStop && (typeof self.syncBudgetLeft !== 'function' || self.syncBudgetLeft() >= SYNC_BUDGET_RESERVE + 12)) {
+  //    sous la limite d'appels du serveur, comme les tâches des projets : liées
+  //    → vérifiées comme une paire ; « Agenda » (parente dans un projet coché,
+  //    ou elle-même hors projet) → événement à créer (paire sans projet, suivie
+  //    par tâche ; échéance sans heure : commentaire, task-events.js).
+  if (!budgetStop && !asanaBlocked && (typeof self.syncBudgetLeft !== 'function' || self.syncBudgetLeft() >= SYNC_BUDGET_RESERVE + 12)) {
+    const onSubtask = async (subtask) => {
+      const parentProjects = (subtask.parent?.memberships || []).map((membership) => membership.project?.gid);
+      if (parseGcalId(subtask.notes) || (pairs[subtask.gid] && !pairs[subtask.gid].broken)) {
+        candidate(subtask.gid).task = subtask;
+      } else if (!pairs[subtask.gid] && !subtask.completed
+        && (!parentProjects.length || parentProjects.some((gid) => checkedProjects.has(gid)))
+        && (await agendaOptionOfTask(subtask, agendaFields)).optionGid) {
+        toCreate.set(subtask.gid, { projectGid: null, name: subtask.name, version: subtask.modified_at });
+      }
+    };
     try {
-      await discoverSubtasks([...checkedProjects], async (subtask) => {
-        if (parseGcalId(subtask.notes) || (pairs[subtask.gid] && !pairs[subtask.gid].broken)) {
-          candidate(subtask.gid).task = subtask;
-        } else if (!pairs[subtask.gid] && subtask.due_at && (await agendaOptionOfTask(subtask, agendaFields)).optionGid) {
-          toCreate.set(subtask.gid, { projectGid: null, name: subtask.name, version: subtask.modified_at });
-        }
-      }, startedAt);
+      await searchSubtasks(agendaFields, onSubtask, startedAt, sinceIso);
+      if (subtaskSearchRefused.size) await discoverSubtasks([...checkedProjects], onSubtask, startedAt);
     } catch (error) {
       await logError('Synchronisation', `Sous-tâches : ${error.message}`);
     }

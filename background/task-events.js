@@ -154,12 +154,10 @@ async function createEventForTask(taskGid, projectGid, pairs) {
     await updatePendingCreations((pending) => {
       pending[taskGid] = { ...(pending[taskGid] || { projectGid, name: task.name, since: new Date().toISOString() }), attempted: true };
     });
-    // D2 : titre « <projet> – <tâche> », description complète, couleur selon la priorité.
-    const colorId = priorityColorOf(task);
+    // D2 : titre « <projet> – <tâche> », description complète ; couleur de l'agenda (jamais de colorId).
     const eventBody = {
       summary: eventTitleForTask(task, { origin: 'asana', projectGid }),
       description: asanaEventDescription(task, projectGid),
-      ...(colorId ? { colorId } : {}),
       ...newEventTimes(times),
       ...(guest ? { attendees: [{ email: guest }] } : {}),
       // R3 (réglage addMeetToAsanaEvents, désactivé par défaut) : lien Google Meet.
@@ -212,7 +210,7 @@ async function createEventForTask(taskGid, projectGid, pairs) {
     // R4 : invité ajouté par l'extension (seul retiré si le responsable change).
     invitedEmail: guest && (found.event.attendees || []).some((attendee) => attendee.email?.toLowerCase() === guest) ? guest : null,
     // Si l'événement retrouvé n'est pas dans l'agenda choisi, le cycle suivant le déplacera.
-    // Nom, description et couleur notés tels qu'écrits : rien n'est réécrit au passage suivant.
+    // Nom et description notés tels qu'écrits : rien n'est réécrit au passage suivant.
     synced: {
       date: timesKey(timesFromEvent(found.event)),
       agendaOptionGid: found.calendarId === calendarId ? optionGid : null,
@@ -220,7 +218,6 @@ async function createEventForTask(taskGid, projectGid, pairs) {
       name: task.name,
       completed: false,
       notesHash: await hashText(asanaEventDescription(task, projectGid)),
-      colorId: priorityColorOf(task),
       ...(guest !== undefined ? { guest } : {}),
     },
   };

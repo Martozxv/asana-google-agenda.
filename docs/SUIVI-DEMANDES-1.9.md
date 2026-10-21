@@ -81,7 +81,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | Pas une suppression : changer d'agenda, refuser une invitation | Fait | |
 | Récurrent : seulement la tâche liée | Fait | |
 | Bonus : événement récupéré de la corbeille → remettre la date | Fait | Dans les 30 jours : dates de l'événement, « Agenda » et ligne GCAL-ID remis dans la tâche, avec le commentaire « Événement récupéré dans l'agenda le <date> – échéance remise ». Rien si la tâche a été liée entre-temps à un autre événement. |
-| À confirmer : tâche supprimée → événement supprimé | Non fait (à confirmer) | L'extension ne supprime jamais un événement pour cette raison : une note est ajoutée à l'événement et la popup le signale. |
+| Tâche supprimée → événement supprimé | Fait | Demandé par la cliente. Tâche ou sous-tâche introuvable dans Asana (404 constaté deux fois, à 2 minutes d'intervalle ; jamais sur 403 ni panne) : l'événement lié va dans la corbeille de Google, seulement l'occurrence pour une série. |
 | À confirmer : tâche terminée → l'événement reste | Fait | L'événement reste, avec « ✓ » devant le titre. |
 
 ## 7. Fiabilité

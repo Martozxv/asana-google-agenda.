@@ -20,16 +20,17 @@ Une extension Chrome qui relie **Google Agenda** et **Asana** dans les deux sens
 
 **D'Asana vers Google Agenda**
 - Une colonne **« Agenda »** dans vos projets Asana, ou la liste « Agenda Google » dans le panneau d'une tâche : choisissez un agenda, et l'événement est créé, à condition que l'échéance ait une heure. Il finit à l'échéance et commence à la date de début, sinon à l'échéance moins « Durée estimé », sinon une heure avant (fuseau America/Toronto).
-- Titre « Projet – Tâche », description avec lien vers Asana, responsable, durée et priorité ; couleur selon « L&M Priorité ».
+- Titre « Projet – Tâche », description avec lien vers Asana, responsable, durée et priorité ; la couleur de l'événement n'est jamais changée.
 - Changer d'agenda déplace l'événement. Renommer la tâche, modifier sa description ou la marquer comme terminée met l'événement à jour.
 
 **Dans les deux sens**
 - Début, fin et durée changés d'un côté sont reportés de l'autre (glisser l'événement garde la durée, l'allonger change l'échéance et « Durée estimé »).
 - Un événement supprimé dans Google retire les dates, l'agenda et la ligne `GCAL-ID` de la tâche, qui reste en place avec un commentaire.
+- Une tâche (ou sous-tâche) supprimée dans Asana supprime son événement lié (corbeille de Google ; pour une série, seulement l'occurrence liée).
 - Les événements récurrents sont liés occurrence par occurrence.
 
 **Garanties**
-- **Aucune tâche n'est jamais supprimée**, ni un événement, sauf avec la case de la popup « Retirer l'événement de l'agenda quand l'heure ou l'agenda est retiré dans Asana » (désactivée par défaut). Si un élément lié disparaît d'un côté, un commentaire, ou une note dans l'événement, le signale, ainsi que la popup.
+- **Aucune tâche n'est jamais supprimée.** Un événement n'est supprimé que si sa tâche liée a été supprimée dans Asana (constaté deux fois, à au moins 2 minutes d'intervalle ; jamais sur un accès refusé ou une panne), ou avec la case de la popup « Retirer l'événement de l'agenda quand l'heure ou l'agenda est retiré dans Asana » (désactivée par défaut).
 - **Liaison par identifiant, jamais par titre.** La ligne `GCAL-ID` dans la tâche et l'identifiant de tâche caché dans l'événement relient les deux.
 - Aucun élément non lié n'est modifié, en dehors de la création demandée.
 

@@ -7,8 +7,11 @@
 // décalage fixe (le serveur tourne en UTC).
 const TIME_ZONE = 'America/Toronto';
 
-// « Durée estimé » : nombre, en heures, 2 décimales.
+// « Durée estimé » (« Temps restant ») : nombre, en heures, 2 décimales.
 const DURATION_FIELD_GID = '1203259631486527';
+// « Estimated time » (« Temps estimé ») : durée Asana en minutes, recopiée de
+// « Durée estimé » à chaque écriture (jamais lue).
+const ESTIMATED_TIME_FIELD_GID = '1208272702878157';
 // « L&M Priorité » : liste (Prioritaire · Tâche Prioritaire · Faible peut être repoussé · Projet Prioritaire).
 const PRIORITY_FIELD_GID = '1209417472274777';
 // « Agenda » : liste, une option par agenda Google (agenda-field.js).
@@ -18,7 +21,7 @@ const AGENDA_FIELD_GID = '1219329140572378';
 const ACTUAL_TIME_FIELD_NAME = 'Temps effectif';
 
 // Projet, tâche parente, responsable (email : invitation R4) et priorité : titre
-// et description des événements créés depuis Asana (D2) et couleur selon la priorité.
+// et description des événements créés depuis Asana (D2).
 const TASK_CONTEXT_FIELDS = 'assignee.name,assignee.email,memberships.project.name,parent.name,parent.memberships.project.name,custom_fields.enum_value.name';
 
 function customFieldOf(fields, gid) {
@@ -31,6 +34,12 @@ function estimateHoursOf(task) {
   return typeof value === 'number' && value > 0 ? value : null;
 }
 
+// Valeurs à écrire pour « Durée estimé » = hours ; aussi « Estimated time » (minutes)
+// si withEstimatedTime : la tâche ou son projet porte ce champ (sinon Asana refuse la requête).
+function durationFieldsFor(hours, withEstimatedTime) {
+  return { [DURATION_FIELD_GID]: hours, ...(withEstimatedTime ? { [ESTIMATED_TIME_FIELD_GID]: Math.round(hours * 60) } : {}) };
+}
+
 // Minutes → heures à 2 décimales (0,25 = 15 min, 1,5 = 1 h 30).
 function hoursFromMinutes(minutes) {
   return Math.round((minutes / 60) * 100) / 100;
@@ -39,14 +48,6 @@ function hoursFromMinutes(minutes) {
 // Nom de l'option « L&M Priorité » de la tâche ; null si vide ou absente.
 function priorityNameOf(task) {
   return customFieldOf(task?.custom_fields, PRIORITY_FIELD_GID)?.enum_value?.name || null;
-}
-
-// Couleur de l'événement lié selon « L&M Priorité » (colorId Google) ; null :
-// couleur de l'agenda. Noms comparés sans accents ni casse (normalizedFieldName, sync.js).
-const PRIORITY_COLORS = { prioritaire: '11', 'tache prioritaire': '6', 'projet prioritaire': '3', 'faible peut etre repousse': '8' };
-
-function priorityColorOf(task) {
-  return PRIORITY_COLORS[normalizedFieldName(priorityNameOf(task))] || null;
 }
 
 function asanaTaskUrl(taskGid) {
