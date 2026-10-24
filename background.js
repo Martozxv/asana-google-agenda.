@@ -67,8 +67,10 @@ setLinkFoundEvent(async (found, projectGid, token, options = {}) => {
   return result;
 });
 
+// Mode serveur relu avant de décider : au réveil du service worker,
+// serverModeActive vaut encore false le temps de la lecture du stockage.
 function updateFastSync(userActive) {
-  setFastSync(userActive && !serverModeActive);
+  loadServerMode().then((active) => setFastSync(userActive && !active));
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -115,7 +117,8 @@ if (chrome.idle) {
   chrome.idle.onStateChanged.addListener((state) => updateFastSync(state === 'active'));
 }
 loadServerMode().then((active) => {
-  if (!active) startFastSyncIfActive().catch((error) => logError('Synchronisation', error));
+  if (active) setFastSync(false);
+  else startFastSyncIfActive().catch((error) => logError('Synchronisation', error));
 });
 
 // --- Actions propres à l'extension -----------------------------------------------

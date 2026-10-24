@@ -48,6 +48,11 @@ function inBackground(source, task) {
 async function refreshAll(options) {
   await refreshCache(options);
   await syncAgendaFields();
+  // Listes relues (agenda ajouté, accès rendu…) : les créations en échec sont
+  // retentées une fois ; un événement déjà créé est retrouvé, jamais recréé.
+  await updatePendingCreations((pending) => {
+    for (const entry of Object.values(pending)) delete entry.failedVersion;
+  });
 }
 
 // Fenêtre de création ouverte dans Google Agenda, projet affiché dans Asana :

@@ -18,7 +18,7 @@ const ENGINE_FILES = [
 const EXPORTS = [
   'ASANA_SCOPES', 'asanaRequest', 'asanaTokenRequest', 'disconnectAsana', 'googleRequest', 'isPermanentError',
   'logError', 'markAllCalendarsDirty', 'markCalendarDirty', 'markProjectHot', 'markTaskSuspect', 'pkceChallenge',
-  'randomUrlSafeString', 'refreshAll', 'runSyncCycle', 'saveAsanaTokens', 'sharedActions',
+  'randomUrlSafeString', 'refreshAll', 'runSyncCycle', 'saveAsanaTokens', 'sharedActions', 'withPairsLock',
 ];
 
 const parts = [

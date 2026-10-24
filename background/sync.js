@@ -471,7 +471,28 @@ async function locateOccurrence(taskGid, pair, listedEvent, pairs, context) {
     const event = await getEventOrNull(series.calendarId, pair.eventId);
     if (event && event.status !== 'cancelled') return { event, calendarId: series.calendarId };
   }
-  return reattachOccurrence(taskGid, pair, series, pairs, context);
+  const reattached = await reattachOccurrence(taskGid, pair, series, pairs, context);
+  if (reattached) return reattached;
+  // Série raccourcie (« cet événement et les suivants ») : l'occurrence n'est pas supprimée, la paire sera arrêtée.
+  return (await seriesEndedBefore(pair, series, context)) ? { seriesEnded: true } : null;
+}
+
+// La série existe mais ne produit plus l'occurrence : répétition retirée, UNTIL
+// avant son début, ou COUNT sans plus aucune occurrence active à partir de ce début.
+async function seriesEndedBefore(pair, series, context) {
+  const rule = (series.event.recurrence || []).find((line) => line.startsWith('RRULE:'));
+  if (!rule) return !series.event.recurrence?.length;
+  const start = Date.parse(pair.originalStart || occurrenceStartFromId(pair.eventId));
+  if (!Number.isFinite(start)) return false;
+  const until = /UNTIL=(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2}))?/.exec(rule);
+  if (until) {
+    const [, year, month, day, hours = '23', minutes = '59', seconds = '59'] = until;
+    return Date.parse(`${year}-${month}-${day}T${hours}:${minutes}:${seconds}Z`) < start;
+  }
+  if (!/COUNT=/.test(rule)) return false;
+  const instances = await seriesInstancesNear(series, pair.seriesId, start, context);
+  return !instances.some((instance) => instance.status !== 'cancelled'
+    && Date.parse(occurrenceStartOf(instance) || instance.start?.dateTime || instance.start?.date) >= start);
 }
 
 async function agendaOptionOfTask(task, preloadedAgendaFields) {
@@ -576,7 +597,7 @@ async function removeEventForUnscheduledTask(taskGid, task, pair, pairs, event, 
 // Tâche supprimée : l'événement lié est supprimé, puis la paire oubliée ;
 // série entière (liaison ancienne) : note dans l'événement, une seule fois, et
 // la paire n'est plus synchronisée (signalée dans la popup).
-async function handleMissingSide(taskGid, pair, side, pairs) {
+async function handleMissingSide(taskGid, pair, side, pairs, seriesEnded = false) {
   // Déjà signalée (commentaire ou note) : jamais une seconde fois.
   if (pair.broken) return 0;
   const now = Date.now();
@@ -590,6 +611,16 @@ async function handleMissingSide(taskGid, pair, side, pairs) {
   }
 
   const name = pair.name || taskGid;
+  // Événement seulement inaccessible (jamais synchronisé, agenda inconnu ou
+  // retiré, série raccourcie) : paire arrêtée, la tâche garde dates et GCAL-ID.
+  const stop = side === 'event' && await eventStopReason(pair, seriesEnded);
+  if (stop) {
+    const message = `Tâche « ${name} » : ${stop} ; elle n’est plus synchronisée (dates, « Agenda » et ligne GCAL-ID gardés).`;
+    delete pair.pendingDeletion;
+    pair.broken = { side: 'unreachable', at: new Date(now).toISOString(), message };
+    await logError('Synchronisation', message);
+    return 0;
+  }
   if (side === 'event') {
     const done = await unscheduleTaskAfterEventDeletion(taskGid, pair);
     delete pairs[taskGid];
@@ -644,6 +675,18 @@ async function handleMissingSide(taskGid, pair, side, pairs) {
   return 1;
 }
 
+// Raison de ne pas appliquer D3 à un événement introuvable, ou null (suppression confirmée).
+async function eventStopReason(pair, seriesEnded) {
+  if (seriesEnded) return 'la série Google Agenda s’arrête désormais avant cette occurrence';
+  if (!pair.synced) return 'l’événement Google Agenda lié est introuvable (jamais synchronisé)';
+  // Même liste que writableCalendars() (calendar-tasks.js) ; vide ou illisible : agenda inconnu.
+  const calendars = await writableCalendars().catch(() => []);
+  if (!pair.calendarId || !calendars.some((calendar) => calendar.id === pair.calendarId)) {
+    return 'l’agenda de l’événement lié n’est plus accessible';
+  }
+  return null;
+}
+
 // R8 : événement retiré (D3) puis récupéré de la corbeille de Google (même id,
 // de nouveau actif, dans les 30 jours) : la tâche retrouve ses dates (celles
 // de l'événement), son « Agenda » et sa ligne GCAL-ID, en une écriture, avec un
@@ -676,6 +719,15 @@ async function restoreRemovedPair(taskGid, removed, pairs) {
 
 // --- Une paire --------------------------------------------------------------------
 
+// Doublon : paire arrêtée (signalée dans la popup), rien n'est écrit dans Google ni Asana.
+async function stopDuplicatePair(pair, task) {
+  const message = `Tâche « ${task.name} » : sa ligne GCAL-ID désigne l’événement d’une autre tâche (tâche dupliquée ?) ; elle n’est pas synchronisée. Retirez cette ligne de la copie.`;
+  delete pair.pendingDeletion;
+  pair.broken = { side: 'duplicate', at: new Date().toISOString(), message };
+  await logError('Synchronisation', message);
+  return 0;
+}
+
 // `context` : réglages du passage et mémoire des séries lues pendant ce passage
 // ({ agendaFields, checkedProjects, seriesMasters, seriesInstances }).
 async function syncPair(taskGid, candidate, pairs, context) {
@@ -703,6 +755,8 @@ async function syncPair(taskGid, candidate, pairs, context) {
     }
     return 0;
   }
+  // Liaison arrêtée (doublon, événement inaccessible…) : plus rien n'est écrit tant que la ligne GCAL-ID ne change pas.
+  if (pair?.broken && pair.broken.side !== 'unlinked' && pair.eventId === eventId) return 0;
   if (!pair || pair.eventId !== eventId) {
     // Paire découverte dans un projet coché (créée ailleurs) : pas encore d'état commun.
     pair = { eventId, calendarId: null, projectGid: candidate.projectGid ?? pair?.projectGid ?? null, synced: null };
@@ -716,6 +770,10 @@ async function syncPair(taskGid, candidate, pairs, context) {
   const memberProjects = (task.memberships || []).map((membership) => membership.project?.gid).filter(Boolean);
   if (memberProjects.length && !memberProjects.includes(pair.projectGid)) {
     pair.projectGid = memberProjects.find((gid) => checkedProjects.has(gid)) || memberProjects[0];
+  }
+  // Tâche dupliquée dans Asana (« Dupliquer », modèle) : la ligne GCAL-ID copiée désigne l'événement d'une autre paire.
+  if (!pair.synced && Object.entries(pairs).some(([gid, other]) => gid !== taskGid && !other.broken && other.eventId === eventId)) {
+    return stopDuplicatePair(pair, task);
   }
 
   const listed = candidate.listed?.calendarId === pair.calendarId ? candidate.listed.event : null;
@@ -740,6 +798,13 @@ async function syncPair(taskGid, candidate, pairs, context) {
     candidate.processed = { task: task.modified_at ?? null, event: candidate.listed?.event.updated ?? null };
     return handleMissingSide(taskGid, pair, 'event', pairs);
   }
+  if (located.seriesEnded) {
+    candidate.processed = { task: task.modified_at ?? null, event: candidate.listed?.event.updated ?? null };
+    return handleMissingSide(taskGid, pair, 'event', pairs, true);
+  }
+  // Événement créé depuis Asana pour une autre tâche (asanaTaskId) : doublon aussi.
+  const ownerTaskGid = located.event.extendedProperties?.private?.asanaTaskId;
+  if (!pair.synced && ownerTaskGid && ownerTaskGid !== taskGid) return stopDuplicatePair(pair, task);
   delete pair.pendingDeletion; // réapparu (suppression annulée)
   let { event, calendarId } = located;
   const previousCalendarId = pair.calendarId;
@@ -1208,6 +1273,26 @@ function isOldPair(pair, now) {
   return Number.isFinite(start) && now - start > OLD_PAIR_AGE_MS;
 }
 
+// Paires oubliées (stockage borné, ~2 Mo par valeur sur le serveur) : signalées
+// depuis 60 jours, ou tâche terminée dont l'événement est fini depuis 60 jours.
+// Rien n'est écrit ailleurs : la ligne GCAL-ID reste, une tâche modifiée est redécouverte.
+const PAIR_PRUNE_AGE_MS = 60 * DAY_MS;
+
+function prunePairs(pairs, now) {
+  let pruned = 0;
+  for (const [taskGid, pair] of Object.entries(pairs)) {
+    if (pair.pendingDeletion) continue;
+    const key = pair.synced?.date;
+    const end = typeof key === 'string' && key !== 'none' ? Date.parse(key.slice(key.indexOf(':') + 1).split('/').pop()) : NaN;
+    const brokenAt = Date.parse(pair.broken?.at);
+    if ((now - brokenAt > PAIR_PRUNE_AGE_MS) || (pair.synced?.completed === true && now - end > PAIR_PRUNE_AGE_MS)) {
+      delete pairs[taskGid];
+      pruned++;
+    }
+  }
+  return pruned;
+}
+
 function deletionCheckDue(pair, now) {
   const pending = pair.pendingDeletion;
   if (!pending) return false;
@@ -1442,6 +1527,12 @@ async function syncCycle() {
     }
     await chrome.storage.local.set({ taskCalendarChoices: choices, dueReminders });
   }
+  // Rappels « échéance » de plus de 60 jours oubliés (tâches supprimées) ; remindDueDate relit les commentaires.
+  const staleReminders = Object.keys(dueReminders).filter((taskGid) => startedAt - Date.parse(dueReminders[taskGid]) > PAIR_PRUNE_AGE_MS);
+  if (staleReminders.length) {
+    for (const taskGid of staleReminders) delete dueReminders[taskGid];
+    await chrome.storage.local.set({ dueReminders });
+  }
 
   // 1 bis. Sous-tâches hors projet (R6), après les projets et avec de la marge
   //    sous la limite d'appels du serveur, comme les tâches des projets : liées
@@ -1665,6 +1756,7 @@ async function syncCycle() {
     for (const [seriesId, recheck] of seriesRechecks) seriesVersions.set(seriesId, recheck.version);
     seriesRechecks.clear();
   }
+  if (prunePairs(pairs, startedAt)) await chrome.storage.local.set({ pairs });
   await saveSyncMemo(Date.now());
   await chrome.storage.local.set({
     ...(complete ? { lastSyncCycleAt: startedAt } : {}),

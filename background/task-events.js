@@ -5,7 +5,8 @@
 // Sans agenda choisi (« — »), une tâche ne va dans aucun agenda.
 //
 // Stockage (chrome.storage.local) :
-//   pendingEventCreations { [taskGid]: { projectGid, name, since } } : créations à retenter
+//   pendingEventCreations { [taskGid]: { projectGid, name, since, attempted?, attempts?, failedVersion? } } :
+//     créations à retenter ; failedVersion (modified_at) : en échec, plus retentée avant une modification de la tâche
 //   dueReminders          { [taskGid]: date } : commentaire « échéance » déjà ajouté
 //   taskCalendarChoices   agenda choisi dans la page Asana (voir asana-page.js)
 //
@@ -19,6 +20,8 @@ const TASK_CREATE_FIELDS = 'name,notes,html_notes,completed,due_on,due_at,start_
 // Version (modified_at) de chaque tâche déjà examinée sans rien à créer : le
 // mode rapide ne la relit pas tant qu'elle ne change pas (mémoire du service worker).
 const examinedTaskVersions = new Map();
+// Échecs passagers (réseau, 429, 5xx) retentés à chaque passage, au plus ce nombre de fois par version de la tâche.
+const MAX_CREATION_ATTEMPTS = 5;
 
 function escapeXml(text) {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -112,11 +115,13 @@ async function remindDueDate(task) {
 }
 
 // Renvoie le nombre de modifications faites ; lève une erreur pour retenter.
-async function createEventForTask(taskGid, projectGid, pairs) {
+// seen.version : version (modified_at) relue, pour noter un échec.
+async function createEventForTask(taskGid, projectGid, pairs, seen = {}) {
   // Une tâche qui a déjà été liée ne recrée jamais d'événement d'elle-même.
   if (pairs[taskGid]) return 0;
   // Relecture : état à jour et description en texte enrichi.
   const task = await asanaRequest('GET', `/tasks/${taskGid}`, { query: { opt_fields: TASK_CREATE_FIELDS } });
+  seen.version = task.modified_at;
   if (task.completed || parseGcalId(task.notes)) return 0;
 
   // D2 : seulement avec une échéance qui a une heure.
@@ -228,10 +233,14 @@ async function createEventForTask(taskGid, projectGid, pairs) {
 // et celles à retenter.
 async function createEventsForTasks(detected, pairs) {
   const { pendingEventCreations = {} } = await chrome.storage.local.get('pendingEventCreations');
-  const toProcess = new Map(Object.entries(pendingEventCreations));
+  // Échec noté (failedVersion) : retentée seulement quand la tâche a changé.
+  const toProcess = new Map(Object.entries(pendingEventCreations).filter(([, entry]) => !entry.failedVersion));
   for (const [taskGid, info] of detected) {
+    const entry = pendingEventCreations[taskGid];
+    if (entry?.failedVersion) {
+      if (!info.version || info.version === entry.failedVersion) continue;
     // Déjà examinée dans cet état (mode rapide) : rien de neuf.
-    if (info.version && examinedTaskVersions.get(taskGid) === info.version && !pendingEventCreations[taskGid]) continue;
+    } else if (info.version && examinedTaskVersions.get(taskGid) === info.version && !entry) continue;
     toProcess.set(taskGid, info);
   }
 
@@ -249,8 +258,9 @@ async function createEventsForTasks(detected, pairs) {
       requestSyncContinuation();
       break;
     }
+    const seen = {};
     try {
-      const made = await createEventForTask(taskGid, projectGid, pairs);
+      const made = await createEventForTask(taskGid, projectGid, pairs, seen);
       updates += made;
       await updatePendingCreations((pending) => {
         delete pending[taskGid];
@@ -258,14 +268,38 @@ async function createEventsForTasks(detected, pairs) {
       if (version) examinedTaskVersions.set(taskGid, version);
       if (made) await chrome.storage.local.set({ pairs });
     } catch (error) {
-      // Tâche supprimée ou inaccessible, agenda refusé : retenter ne servirait à rien.
-      const permanent = [403, 404, 410].includes(error.status);
+      if (error.budget) {
+        await updatePendingCreations((pending) => {
+          pending[taskGid] = pending[taskGid] || { projectGid, name, since: new Date().toISOString() };
+        });
+        requestSyncContinuation();
+        continue;
+      }
+      // Passager (réseau, 429, 5xx) : retenté au passage suivant, au plus MAX_CREATION_ATTEMPTS fois.
+      // Sinon (400, 403, 404, 410, réglage à corriger…) : retenté seulement après une modification de la tâche.
+      const transient = error.status === 429 || error.status >= 500 || (!error.status && error.name === 'TypeError');
+      const failedVersion = seen.version || version || 'inconnue';
+      let capped = false;
       await updatePendingCreations((pending) => {
-        if (permanent) delete pending[taskGid];
-        else pending[taskGid] = pending[taskGid] || { projectGid, name, since: new Date().toISOString() };
+        const entry = pending[taskGid] || { projectGid, name, since: new Date().toISOString() };
+        // Tâche supprimée ou inaccessible avant toute création : rien à retrouver, oubliée.
+        if (!entry.attempted && [403, 404, 410].includes(error.status)) {
+          delete pending[taskGid];
+          return;
+        }
+        // Une tentative est allée jusqu'à la création (attempted) : jamais oubliée, le passage
+        // suivant cherchera l'événement déjà créé au lieu d'en créer un second.
+        const attempts = (entry.failedVersion ? 0 : entry.attempts || 0) + 1;
+        capped = transient && attempts >= MAX_CREATION_ATTEMPTS;
+        pending[taskGid] = { ...entry, attempts, failedVersion: transient && !capped ? undefined : failedVersion };
+        if (!pending[taskGid].failedVersion) delete pending[taskGid].failedVersion;
       });
-      if (error.budget) requestSyncContinuation();
-      else if (error.status !== 404) await logError('Asana → Google Agenda', `Tâche « ${name || taskGid} » : ${error.message}`);
+      if (version) examinedTaskVersions.set(taskGid, version);
+      if (capped) {
+        await logError('Asana → Google Agenda', `Tâche « ${name || taskGid} » : ${MAX_CREATION_ATTEMPTS} essais sans succès (${error.message}). Plus de nouvel essai tant que la tâche n’est pas modifiée.`);
+      } else if (error.status !== 404) {
+        await logError('Asana → Google Agenda', `Tâche « ${name || taskGid} » : ${error.message}`);
+      }
     }
   }
   return updates;

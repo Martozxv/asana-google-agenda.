@@ -167,6 +167,8 @@ export class SyncHub {
         await this.storage.put('server:lastRefreshAt', Date.now());
         await engine.refreshAll();
       }
+      // Pause posée pendant la relecture des listes : pas de synchronisation.
+      if (await this.storage.get('server:paused')) return;
       await engine.runSyncCycle();
     } catch (error) {
       await engine.logError('Serveur', error);
@@ -248,7 +250,10 @@ export class SyncHub {
       if (type === 'exportState') return chrome.storage.local.get(EXPORT_KEYS);
       if (type === 'setPaused') {
         await this.storage.put('server:paused', message.paused === true);
-        if (message.paused !== true) await this.scheduleSoon(FOLLOW_UP_DELAY_MS);
+        // Pause : on attend la fin du passage en cours (verrou des paires), sinon
+        // il pourrait encore créer une liaison après l'export de l'état.
+        if (message.paused === true) await engine.withPairsLock(() => {});
+        else await this.scheduleSoon(FOLLOW_UP_DELAY_MS);
         return { paused: message.paused === true };
       }
       throw new Error('Action inconnue.');
