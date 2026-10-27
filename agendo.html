@@ -189,6 +189,48 @@ p { margin: 0; }
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq details p { padding: 0 0 22px; color: var(--mute); max-width: 40em; }
 
+/* Essayer : démo interactive, entièrement simulée dans la page */
+.try { padding-block: 112px; }
+.try .section-head p { color: var(--coal-mute); }
+.lab { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; align-items: start; }
+.lab .win { position: relative; }
+.lab-cal { position: relative; height: 372px; }
+.lab-cal .days { top: 0; padding-left: 52px; }
+.lab-cal .grid { top: 46px; }
+.lab-cal .hr { width: 44px; }
+.lab-cal .grid { background-image: repeating-linear-gradient(180deg, rgba(255, 236, 214, .07) 0 1px, transparent 1px 48px); }
+.lab-cal .ev { cursor: pointer; border: 0; text-align: left; font: inherit; color: #f5f8fd; }
+.lab-cal .ev.sel { box-shadow: inset 3px 0 0 var(--blue), 0 0 0 2px #e3ecfb; }
+.lab-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 16px; border-top: 1px solid rgba(255, 236, 214, .08); font-size: 14px; }
+.lab-form label { display: grid; gap: 5px; color: var(--coal-mute); }
+.lab-form .wide { grid-column: 1 / -1; }
+.lab-form input, .lab-form select { font: inherit; color: #f1ebe3; background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 236, 214, .18); border-radius: 5px; padding: 8px 10px; min-width: 0; }
+.lab-form input:focus-visible, .lab-form select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.lab-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.lab-btn { font: 600 14px/1 var(--f-ui); padding: 9px 14px; border-radius: 5px; border: 1px solid rgba(255, 236, 214, .2); background: transparent; color: #f1ebe3; cursor: pointer; }
+.lab-btn:hover { border-color: rgba(255, 236, 214, .5); }
+.lab-btn.primary { background: var(--blue); color: #10203a; border-color: var(--blue); }
+.lab-btn:disabled { opacity: .4; cursor: default; }
+.lab-tasks { min-height: 120px; }
+.lab-tasks .trow { position: relative; left: auto; right: auto; grid-template-columns: 20px minmax(0, 1fr) auto; }
+.lab-tasks .box { cursor: pointer; appearance: none; -webkit-appearance: none; margin: 1px 0 0; }
+.lab-tasks .del { border: 0; background: none; color: var(--coal-mute); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.lab-tasks .del:hover { color: #f1ebe3; }
+.lab-empty { padding: 16px; color: var(--coal-mute); font-size: 14px; }
+.lab-log { margin-top: 14px; min-height: 1.4em; font: 500 13px/1.4 var(--f-mono); color: var(--brass); }
+.lab-note { margin-top: 14px; color: var(--coal-mute); font-size: 14px; }
+@keyframes labFlash { from { box-shadow: inset 0 0 0 999px rgba(220, 170, 94, .35); } to { box-shadow: inset 0 0 0 999px rgba(220, 170, 94, 0); } }
+.lab .lit { animation: labFlash .8s ease-out; }
+
+/* Nous écrire */
+.write { display: grid; gap: 12px; max-width: 520px; margin: 26px auto 0; text-align: left; }
+.write label { display: grid; gap: 6px; font-size: 14px; color: var(--coal-mute); }
+.write input, .write textarea { font: inherit; color: #f1ebe3; background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 236, 214, .2); border-radius: 6px; padding: 10px 12px; }
+.write textarea { min-height: 120px; resize: vertical; }
+.write .btn { justify-self: start; }
+.write-status { min-height: 1.4em; font-size: 14px; color: var(--brass); }
+.hp { position: absolute; left: -9999px; }
+
 /* Appel final */
 .final { padding-block: 120px 40px; overflow: hidden; }
 .final h2 { font-size: clamp(40px, 6vw, 78px); line-height: 1; text-align: center; max-width: 12em; margin: 0 auto; }
@@ -200,6 +242,7 @@ p { margin: 0; }
 
 
 @media (max-width: 860px) {
+  .lab { grid-template-columns: minmax(0, 1fr); }
   .nav-links { display: none; }
   .nav-in { justify-content: space-between; }
   .row, .row.flip { grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -221,9 +264,10 @@ p { margin: 0; }
     <nav class="nav-links" aria-label="Principale">
       <a href="#fonctions">Fonctions</a>
       <a href="#garanties">Garanties</a>
+      <a href="#essayer">Essayer</a>
       <a href="#questions">Questions</a>
     </nav>
-    <a class="btn btn-light" href="#fonctions">Voir les fonctions</a>
+    <a class="btn btn-light" href="#essayer">Essayer en direct</a>
   </div>
 </header>
 
@@ -234,7 +278,7 @@ p { margin: 0; }
       <h1>Vos rendez-vous deviennent des tâches. Sans rien recopier.</h1>
       <p class="lede">Créez un rendez-vous, choisissez un projet Asana : la tâche est prête, avec ses heures, sa durée et son responsable. Et ce qui change d'un côté suit de l'autre.</p>
       <div class="hero-cta">
-        <a class="btn btn-light" href="#fonctions">Voir les fonctions</a>
+        <a class="btn btn-light" href="#essayer">Essayer en direct</a>
         <small>Extension Chrome, installée en trois minutes</small>
       </div>
       <div class="scene hero-scene sheet" id="sHero" role="img" aria-label="Animation : un rendez-vous créé dans Google Agenda, avec le projet Asana choisi, devient une tâche Asana avec ses heures, sa durée et son responsable.">
@@ -404,6 +448,46 @@ p { margin: 0; }
     </div>
   </section>
 
+  <section class="try concrete" id="essayer">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Essayez-le ici, sans rien installer.</h2>
+        <p>Créez un rendez-vous et choisissez un projet : la tâche apparaît. Déplacez-le, cochez la tâche, supprimez l'un ou l'autre pour voir l'autre côté suivre.</p>
+      </div>
+      <div class="lab">
+        <div class="win">
+          <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Google Agenda</span><span class="info">Semaine d'essai</span></div>
+          <div class="lab-cal" id="labCal" aria-label="Agenda d'essai">
+            <div class="days"><span>Lun.<b>27</b></span><span>Mar.<b>28</b></span><span>Mer.<b>29</b></span></div>
+            <div class="grid"></div>
+            <div class="hr" style="top:46px">9 h</div><div class="hr" style="top:94px">10 h</div><div class="hr" style="top:142px">11 h</div><div class="hr" style="top:190px">12 h</div><div class="hr" style="top:238px">13 h</div><div class="hr" style="top:286px">14 h</div>
+          </div>
+          <form class="lab-form" id="labForm" autocomplete="off">
+            <label class="wide">Titre du rendez-vous<input id="labTitle" maxlength="60" value="Visite de chantier"></label>
+            <label>Jour<select id="labDay"><option value="0">Lundi 27</option><option value="1" selected>Mardi 28</option><option value="2">Mercredi 29</option></select></label>
+            <label>Heure<select id="labHour"><option>9</option><option selected>10</option><option>11</option><option>12</option><option>13</option></select></label>
+            <label>Durée<select id="labDur"><option value="30">30 min</option><option value="60" selected>1 h</option><option value="90">1 h 30</option><option value="120">2 h</option></select></label>
+            <label>Projet Asana<select id="labProj"><option value="">Aucun, pas de tâche</option><option selected>Gendron, cuisine</option><option>Lavoie, sous-sol</option><option>Côté, bureau</option></select></label>
+            <label class="wide">Responsable<select id="labResp"><option>Léa Côté</option><option>Marc Bouchard</option><option>Sophie Gagnon</option></select></label>
+            <div class="lab-actions">
+              <button type="button" class="lab-btn" id="labMove" disabled>Déplacer d'une heure</button>
+              <button type="button" class="lab-btn" id="labDelEv" disabled>Supprimer le rendez-vous</button>
+              <button type="submit" class="lab-btn primary">Enregistrer</button>
+            </div>
+          </form>
+        </div>
+        <div>
+          <div class="win">
+            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Asana</span><span class="info">Tâches</span></div>
+            <div class="lab-tasks" id="labTasks"></div>
+          </div>
+          <p class="lab-log" id="labLog" role="status" aria-live="polite"></p>
+          <p class="lab-note">Démonstration : rien n'est envoyé à Google ni à Asana. <button type="button" class="lab-btn" id="labReset">Recommencer</button></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="everywhere concrete">
     <div class="wrap">
       <div class="section-head">
@@ -480,6 +564,16 @@ p { margin: 0; }
   <section class="final concrete" id="essai">
     <div class="wrap">
       <h2>Votre prochain rendez-vous est déjà une tâche.</h2>
+      <div class="cta-row" style="display:flex;justify-content:center;margin-top:30px"><button type="button" class="btn btn-light" id="writeBtn" aria-expanded="false" aria-controls="writeForm">Nous écrire</button></div>
+      <form class="write" id="writeForm" name="contact" method="POST" data-netlify="true" netlify-honeypot="site-web" hidden>
+        <input type="hidden" name="form-name" value="contact">
+        <p class="hp"><label>Ne pas remplir <input name="site-web" tabindex="-1" autocomplete="off"></label></p>
+        <label for="wName">Nom<input id="wName" name="nom" required maxlength="100" autocomplete="name"></label>
+        <label for="wMail">Courriel<input id="wMail" name="courriel" type="email" required maxlength="150" autocomplete="email"></label>
+        <label for="wMsg">Message<textarea id="wMsg" name="message" required maxlength="3000"></textarea></label>
+        <button type="submit" class="btn btn-light">Envoyer</button>
+        <p class="write-status" id="writeStatus" role="status" aria-live="polite"></p>
+      </form>
       <footer class="foot">
         <span>© 2026 Agendo</span>
         <nav aria-label="Pied de page"><a href="#fonctions">Fonctions</a><a href="#garanties">Garanties</a><a href="#questions">Questions</a></nav>
@@ -654,5 +748,128 @@ p { margin: 0; }
   scenes.forEach((s) => io.observe(s.box));
   document.querySelectorAll('[data-replay]').forEach((b) => b.addEventListener('click', () => { const s = scenes.find((x) => x.box.id === b.dataset.replay); s.visible = true; play(s, 0); }));
   if (!reduced) requestAnimationFrame(frame);
+})();
+
+// Essayer : démo locale. Un rendez-vous et sa tâche sont reliés par un identifiant ;
+// rien ne quitte la page.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const cal = $('labCal'), tasksBox = $('labTasks'), log = $('labLog');
+  const HOUR_PX = 48, TOP = 46, FIRST_HOUR = 9;
+  const days = ['lun. 27', 'mar. 28', 'mer. 29'];
+  let items, nextId, selected;
+  const fmt = (h, m) => `${h}:${String(m).padStart(2, '0')}`;
+  const timeText = (it) => { const end = it.hour * 60 + it.dur; return `${fmt(it.hour, 0)}–${fmt(Math.floor(end / 60), end % 60)}`; };
+  const flash = (el) => { if (!el) return; el.classList.remove('lit'); void el.offsetWidth; el.classList.add('lit'); };
+  const say = (text) => { log.textContent = text; };
+
+  function reset() {
+    items = [{ id: 1, title: 'Appel avec la cliente', day: 0, hour: 10, dur: 60, project: 'Gendron, cuisine', resp: 'Léa Côté', hasEvent: true, hasTask: true, done: false, dated: true }];
+    nextId = 2; selected = null; say('');
+    render();
+  }
+
+  function render() {
+    cal.querySelectorAll('.ev').forEach((e) => e.remove());
+    const colW = (cal.clientWidth - 52) / 3;
+    for (const it of items.filter((x) => x.hasEvent)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ev' + (it.id === selected ? ' sel' : ''); b.dataset.id = it.id;
+      b.style.left = `${54 + it.day * colW}px`; b.style.width = `${colW - 6}px`;
+      b.style.top = `${TOP + (it.hour - FIRST_HOUR) * HOUR_PX + 2}px`; b.style.height = `${Math.max(26, it.dur / 60 * HOUR_PX - 4)}px`;
+      const t = document.createElement('b'); t.textContent = (it.done ? '✓ ' : '') + it.title;
+      const sm = document.createElement('small'); sm.textContent = timeText(it);
+      b.append(t, sm);
+      b.setAttribute('aria-pressed', String(it.id === selected));
+      b.addEventListener('click', () => { selected = selected === it.id ? null : it.id; render(); });
+      cal.append(b);
+    }
+    tasksBox.replaceChildren();
+    const withTask = items.filter((x) => x.hasTask);
+    if (!withTask.length) { const p = document.createElement('p'); p.className = 'lab-empty'; p.textContent = 'Aucune tâche. Créez un rendez-vous avec un projet.'; tasksBox.append(p); }
+    for (const it of withTask) {
+      const row = document.createElement('div'); row.className = 'trow' + (it.done ? ' done' : ''); row.dataset.id = it.id;
+      const box = document.createElement('input'); box.type = 'checkbox'; box.className = 'box' + (it.done ? ' on' : ''); box.checked = it.done;
+      box.setAttribute('aria-label', `Marquer « ${it.title} » terminée`);
+      box.addEventListener('change', () => {
+        it.done = box.checked; render();
+        flash(cal.querySelector(`.ev[data-id="${it.id}"]`));
+        say(it.done ? (it.hasEvent ? 'Tâche terminée : le rendez-vous reçoit son ✓ dans l\'agenda.' : 'Tâche terminée.') : 'Tâche rouverte : le ✓ est retiré du rendez-vous.');
+      });
+      const body = document.createElement('div');
+      const ttl = document.createElement('div'); ttl.className = 'ttl'; ttl.textContent = it.title;
+      const tags = document.createElement('div'); tags.className = 'tags';
+      const tag = (text, cls) => { const s = document.createElement('span'); s.className = 'tag' + (cls ? ' ' + cls : ''); s.textContent = text; tags.append(s); };
+      tag(it.project);
+      if (it.dated) tag(`${days[it.day]} ${timeText(it)}`, 'b'); else tag('Sans échéance', 'w');
+      tag(`Temps estimé ${it.dur >= 60 ? Math.floor(it.dur / 60) + ' h' : ''}${it.dur % 60 ? ' ' + (it.dur % 60) + ' min' : ''}`.replace('  ', ' '));
+      tag(it.resp);
+      body.append(ttl, tags);
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', `Supprimer la tâche « ${it.title} »`);
+      del.addEventListener('click', () => {
+        const hadEvent = it.hasEvent;
+        items = items.filter((x) => x !== it); if (selected === it.id) selected = null; render();
+        say(hadEvent ? 'Tâche supprimée dans Asana : son rendez-vous part à la corbeille de Google.' : 'Tâche supprimée.');
+      });
+      row.append(box, body, del);
+      tasksBox.append(row);
+    }
+    $('labMove').disabled = $('labDelEv').disabled = selected === null;
+  }
+
+  $('labForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const title = $('labTitle').value.trim() || '(Sans titre)';
+    const it = { id: nextId++, title, day: +$('labDay').value, hour: +$('labHour').value, dur: +$('labDur').value,
+      project: $('labProj').value, resp: $('labResp').value, hasEvent: true, done: false, dated: true };
+    if (it.hour * 60 + it.dur > 14 * 60) it.dur = 14 * 60 - it.hour * 60;
+    it.hasTask = Boolean(it.project);
+    items.push(it); selected = null; render();
+    flash(cal.querySelector(`.ev[data-id="${it.id}"]`));
+    flash(tasksBox.querySelector(`.trow[data-id="${it.id}"]`));
+    say(it.hasTask ? `Tâche créée dans « ${it.project} », avec ses heures, sa durée et son responsable.` : 'Rendez-vous créé, sans tâche : aucun projet choisi.');
+  });
+
+  $('labMove').addEventListener('click', () => {
+    const it = items.find((x) => x.id === selected); if (!it) return;
+    it.hour = it.hour * 60 + it.dur + 60 > 14 * 60 ? FIRST_HOUR : it.hour + 1;
+    render();
+    flash(cal.querySelector(`.ev[data-id="${it.id}"]`)); flash(tasksBox.querySelector(`.trow[data-id="${it.id}"]`));
+    say(it.hasTask ? `Rendez-vous déplacé à ${fmt(it.hour, 0)} : l'échéance suit dans Asana.` : `Rendez-vous déplacé à ${fmt(it.hour, 0)}.`);
+  });
+
+  $('labDelEv').addEventListener('click', () => {
+    const it = items.find((x) => x.id === selected); if (!it) return;
+    selected = null;
+    if (it.hasTask) { it.hasEvent = false; it.dated = false; } else items = items.filter((x) => x !== it);
+    render();
+    flash(tasksBox.querySelector(`.trow[data-id="${it.id}"]`));
+    say(it.hasTask ? 'Rendez-vous supprimé : la tâche reste dans Asana, sans échéance.' : 'Rendez-vous supprimé.');
+  });
+
+  $('labReset').addEventListener('click', reset);
+  new ResizeObserver(() => render()).observe(cal);
+  reset();
+})();
+
+// Nous écrire : formulaire Netlify (les messages arrivent dans le tableau de bord Netlify).
+(() => {
+  const btn = document.getElementById('writeBtn'), form = document.getElementById('writeForm'), status = document.getElementById('writeStatus');
+  btn.addEventListener('click', () => {
+    form.hidden = !form.hidden; btn.setAttribute('aria-expanded', String(!form.hidden));
+    if (!form.hidden) document.getElementById('wName').focus();
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    status.textContent = 'Envoi…';
+    try {
+      const res = await fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(new FormData(form)).toString() });
+      if (!res.ok) throw new Error(String(res.status));
+      form.reset(); status.textContent = 'Merci, votre message est envoyé. Nous vous répondons rapidement.';
+    } catch (error) {
+      status.textContent = "Le message n'a pas pu partir. Réessayez dans un moment.";
+    }
+  });
 })();
 </script>
