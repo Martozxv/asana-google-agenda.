@@ -1,7 +1,7 @@
 // Fuseau et champs personnalisés Asana utilisés par le moteur (extension et
 // serveur : chargé par background.js et assemblé par server/build.mjs).
 //
-// shortcut: gids propres à l'espace L&M Design, à déplacer en configuration si l'outil sert ailleurs.
+// shortcut: gids propres à l'espace Asana de l'entreprise, à déplacer en configuration si l'outil sert ailleurs.
 
 // Toutes les heures d'événement et tout « jour local » : ce fuseau, jamais un
 // décalage fixe (le serveur tourne en UTC).
@@ -12,7 +12,7 @@ const DURATION_FIELD_GID = '1203259631486527';
 // « Estimated time » (« Temps estimé ») : durée Asana en minutes, recopiée de
 // « Durée estimé » à chaque écriture (jamais lue).
 const ESTIMATED_TIME_FIELD_GID = '1208272702878157';
-// « L&M Priorité » : liste (Prioritaire · Tâche Prioritaire · Faible peut être repoussé · Projet Prioritaire).
+// « Priorité » : liste (Prioritaire · Tâche Prioritaire · Faible peut être repoussé · Projet Prioritaire).
 const PRIORITY_FIELD_GID = '1209417472274777';
 // « Agenda » : liste, une option par agenda Google (agenda-field.js).
 const AGENDA_FIELD_GID = '1219329140572378';
@@ -45,7 +45,7 @@ function hoursFromMinutes(minutes) {
   return Math.round((minutes / 60) * 100) / 100;
 }
 
-// Nom de l'option « L&M Priorité » de la tâche ; null si vide ou absente.
+// Nom de l'option « Priorité » de la tâche ; null si vide ou absente.
 function priorityNameOf(task) {
   return customFieldOf(task?.custom_fields, PRIORITY_FIELD_GID)?.enum_value?.name || null;
 }

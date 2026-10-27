@@ -3,7 +3,7 @@
 // (avec recherche et 5 projets « Récents » en tête ; « Aucun – ne pas créer de
 // tâche » par défaut), puis, une fois un projet choisi : Section (projets à 2
 // sections ou plus), Créer comme (Tâche / Sous-tâche, avec alors « Sous-tâche
-// de »), Responsable, Durée estimée, L&M Priorité. À l'enregistrement, le service
+// de »), Responsable, Durée estimée, Priorité. À l'enregistrement, le service
 // worker crée la tâche et renvoie le résultat (message « Tâche créée » dans la
 // page). Événement existant déjà lié (page complète, ou fenêtre de détail où le
 // choix s'applique aussitôt) : « Tâche liée : <nom> » ; un autre projet déplace
@@ -169,7 +169,7 @@
     const estimateInput = control('input', 'aga-asana-estimate', { type: 'number', min: '0', max: '10000', step: '0.25', className: 'aga-asana-estimate' });
     addRow(wrapper, 'aga-asana-estimate-row', 'Durée estimée (h)', estimateInput);
     const prioritySelect = control('select', 'aga-asana-priority');
-    addRow(wrapper, 'aga-asana-priority-row', 'L&M Priorité', prioritySelect);
+    addRow(wrapper, 'aga-asana-priority-row', 'Priorité', prioritySelect);
 
     // Les raccourcis clavier de Google Agenda ne doivent pas réagir à la liste.
     for (const element of [projectSearch, select, sectionSelect, kindSelect, search, parentSelect, assigneeSelect, estimateInput, prioritySelect]) {
@@ -332,7 +332,7 @@
     renderLinkedRow();
   }
 
-  // --- Section, Responsable, Durée estimée, L&M Priorité --------------------
+  // --- Section, Responsable, Durée estimée, Priorité --------------------
 
   // Membres et options de priorité par projet (getPickerOptions), gardés une
   // minute comme les tâches parentes (les anciens restent affichés pendant la

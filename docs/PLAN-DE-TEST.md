@@ -1,6 +1,6 @@
 # Plan de test de la version 1.9
 
-Ce plan vérifie la version 1.9 (branche `ameliorations-melanie`) sur un **agenda Google de test** et un **projet Asana de test**, avant de l'utiliser pour vrai. Il reprend, section par section, la liste d'améliorations du 19 octobre 2026. L'état de chaque demande est résumé dans [SUIVI-DEMANDES-1.9.md](SUIVI-DEMANDES-1.9.md).
+Ce plan vérifie la version 1.9 (branche de la version 1.9) sur un **agenda Google de test** et un **projet Asana de test**, avant de l'utiliser pour vrai. Il reprend, section par section, la liste d'améliorations du 19 octobre 2026. L'état de chaque demande est résumé dans [SUIVI-DEMANDES-1.9.md](SUIVI-DEMANDES-1.9.md).
 
 Comptez environ 1 h 30. Notez au fur et à mesure ce qui ne va pas (capture d'écran, heure, nom de la tâche) et copiez les messages de « Dernières erreurs » de la popup.
 
@@ -19,18 +19,18 @@ Dans Google Agenda, à gauche : **+** à côté de « Autres agendas » › **Cr
 
 ### 1.2 Projet Asana de test
 
-Dans l'espace **L&M Design** (les champs sont repérés par leur identifiant dans cet espace, pas par leur nom) :
+Dans l'espace **l'entreprise** (les champs sont repérés par leur identifiant dans cet espace, pas par leur nom) :
 
 - [ ] Créez le projet **« TEST synchro »** et vérifiez que vous en êtes membre.
 - [ ] Créez deux sections, par exemple « À faire » et « En cours ».
-- [ ] Ajoutez au projet les champs **existants** de l'espace : **Durée estimé** et **L&M Priorité** (Personnaliser › Champs › Ajouter un champ, puis choisissez-les dans la liste des champs de l'espace). **Ne créez pas** de nouveaux champs du même nom : l'extension ne les reconnaîtrait pas. N'utilisez pas non plus « Priorité », « Priority » ou « Estimated time ».
+- [ ] Ajoutez au projet les champs **existants** de l'espace : **Durée estimé** et **Priorité** (Personnaliser › Champs › Ajouter un champ, puis choisissez-les dans la liste des champs de l'espace). **Ne créez pas** de nouveaux champs du même nom : l'extension ne les reconnaîtrait pas. N'utilisez pas non plus « Priorité », « Priority » ou « Estimated time ».
 - [ ] Le champ **Agenda** sera ajouté par l'extension quand le projet sera coché (étape 1.4). Vérifiez ensuite que ses options contiennent « Test synchro » et « Test tâches à faire » (sinon : popup › **Actualiser**, puis attendez quelques minutes).
 - [ ] Créez une tâche **« Tâche parente test »** (sans échéance ni agenda) : elle servira aux sous-tâches.
 - [ ] Ayez sous la main l'adresse courriel d'une 2e personne (ou une 2e adresse à vous) pour les tests d'invitation.
 
 ### 1.3 Installer la version 1.9 dans Chrome
 
-- [ ] Dans le dossier de l'extension (le même dossier qu'aujourd'hui, pour garder le même identifiant), passez sur la branche `ameliorations-melanie` (`git checkout ameliorations-melanie`), en gardant votre `config.js`.
+- [ ] Dans le dossier de l'extension (le même dossier qu'aujourd'hui, pour garder le même identifiant), passez sur la branche de la version 1.9 (`git checkout` de cette branche), en gardant votre `config.js`.
 - [ ] `chrome://extensions` › **↻** sous l'extension.
 - [ ] Rechargez les onglets Google Agenda et Asana (F5).
 
@@ -80,7 +80,7 @@ Le serveur fait tourner sa propre copie du moteur : tant qu'il n'est pas redépl
 - [ ] **2.6 À cheval sur le changement d'heure.** Créez un rendez-vous le **31 octobre 10 h – 11 h**, puis glissez-le au **3 novembre 10 h**.
   *Attendu* : la tâche passe au 3 novembre 10 h – 11 h, sans décalage d'une heure.
 - [ ] **2.7 Libellés.** Ouvrez la fenêtre de création d'un événement (fenêtre étroite comprise).
-  *Attendu* : « Projet Asana », « Sous-tâche de », « Section », « Responsable », « Durée estimée », « L&M Priorité » s'affichent en entier (jamais « rojet Asana » ou « ous-tâche de »).
+  *Attendu* : « Projet Asana », « Sous-tâche de », « Section », « Responsable », « Durée estimée », « Priorité » s'affichent en entier (jamais « rojet Asana » ou « ous-tâche de »).
 - [ ] **2.8 Projet par défaut.** Créez un nouvel événement.
   *Attendu* : « Projet Asana » affiche **« Aucun – ne pas créer de tâche »** ; aucun projet n'est présélectionné, même juste après une création dans un projet. Enregistré avec « Aucun », aucune tâche n'est créée.
 - [ ] **2.9 Deux systèmes en parallèle.** Voir [SUIVI-DEMANDES-1.9.md](SUIVI-DEMANDES-1.9.md#deux-systèmes-en-parallèle) : retirez l'application Google Calendar intégrée d'Asana avant de brancher pour vrai.
@@ -90,11 +90,11 @@ Le serveur fait tourner sa propre copie du moteur : tant qu'il n'est pas redépl
 - [ ] **3.1 Recherche de projet.** Dans « Rechercher un projet Asana », tapez « TEST ».
   *Attendu* : la liste ne garde que les projets qui contiennent ce texte ; choisissez « TEST synchro ».
 - [ ] **3.2 Champs affichés.** Une fois le projet choisi.
-  *Attendu* : apparaissent Section (le projet a 2 sections), Sous-tâche de (avec recherche), Responsable (vous par défaut), Durée estimée (préremplie avec la durée du rendez-vous, par exemple 1 pour 10 h – 11 h), L&M Priorité (les 4 choix et « Aucune »).
-- [ ] **3.3 Création complète.** Rendez-vous demain 10 h – 11 h 30 dans « Test synchro », avec un lieu, un invité, une description et un lien Meet ; projet « TEST synchro », section « En cours », responsable une collègue, Durée estimée 2, L&M Priorité « Tâche Prioritaire ». Enregistrez.
+  *Attendu* : apparaissent Section (le projet a 2 sections), Sous-tâche de (avec recherche), Responsable (vous par défaut), Durée estimée (préremplie avec la durée du rendez-vous, par exemple 1 pour 10 h – 11 h), Priorité (les 4 choix et « Aucune »).
+- [ ] **3.3 Création complète.** Rendez-vous demain 10 h – 11 h 30 dans « Test synchro », avec un lieu, un invité, une description et un lien Meet ; projet « TEST synchro », section « En cours », responsable une collègue, Durée estimée 2, Priorité « Tâche Prioritaire ». Enregistrez.
   *Attendu* :
   - en bas de la page, un message **« Tâche créée : <nom> »** avec un lien **« Ouvrir dans Asana »** (environ 6 secondes) ;
-  - la tâche est dans la section « En cours », avec ce responsable, début 10 h, échéance 11 h 30, Durée estimé **2** (la valeur choisie), L&M Priorité « Tâche Prioritaire », Agenda « Test synchro » ;
+  - la tâche est dans la section « En cours », avec ce responsable, début 10 h, échéance 11 h 30, Durée estimé **2** (la valeur choisie), Priorité « Tâche Prioritaire », Agenda « Test synchro » ;
   - sa description contient la date et l'heure, le lieu, les invités, la description, le lien Meet, le lien vers l'événement, puis une ligne `GCAL-ID: …` ;
   - l'événement devient **orange** (Tâche Prioritaire).
 - [ ] **3.4 Message d'échec.** Coupez le Wi-Fi, créez un rendez-vous avec un projet, enregistrez, puis rétablissez le réseau.
@@ -104,10 +104,10 @@ Le serveur fait tourner sa propre copie du moteur : tant qu'il n'est pas redépl
 - [ ] **3.6 Champs masqués.** Dans la fenêtre de création, passez sur les onglets **Absent du bureau**, **Besoin de concentration**, **Emplacement de travail**, puis **Tâche**.
   *Attendu* : aucun champ Asana. Même chose en cliquant sur un événement existant de ces types (fenêtre de détail).
 - [ ] **3.7 Sous-tâche.** Rendez-vous avec projet « TEST synchro » et « Sous-tâche de » = « Tâche parente test » (utilisez la recherche).
-  *Attendu* : la sous-tâche est sous « Tâche parente test » **et** apparaît dans le projet, avec les colonnes Agenda, Durée estimé et L&M Priorité remplies.
+  *Attendu* : la sous-tâche est sous « Tâche parente test » **et** apparaît dans le projet, avec les colonnes Agenda, Durée estimé et Priorité remplies.
 - [ ] **3.8 Événement rouvert.** Cliquez sur l'événement de 3.3.
-  *Attendu* : la fenêtre de détail affiche **« Tâche liée : <nom> »** avec un lien vers Asana, le bouton **« Marquer terminée »**, et « Inchangé » dans Responsable, Durée estimée et L&M Priorité. Ouvrez-le aussi en page complète : « Tâche liée » s'affiche.
-- [ ] **3.9 Modifier depuis la fenêtre de détail.** Sur cet événement, changez L&M Priorité pour « Prioritaire », puis la Durée estimée pour 3 et **cliquez ailleurs** dans la fenêtre.
+  *Attendu* : la fenêtre de détail affiche **« Tâche liée : <nom> »** avec un lien vers Asana, le bouton **« Marquer terminée »**, et « Inchangé » dans Responsable, Durée estimée et Priorité. Ouvrez-le aussi en page complète : « Tâche liée » s'affiche.
+- [ ] **3.9 Modifier depuis la fenêtre de détail.** Sur cet événement, changez Priorité pour « Prioritaire », puis la Durée estimée pour 3 et **cliquez ailleurs** dans la fenêtre.
   *Attendu* : la tâche passe à « Prioritaire » (événement rouge) et Durée estimé 3. Seuls ces champs changent.
 - [ ] **3.10 Déplacer la tâche.** Page complète de l'événement : choisissez la section « À faire », enregistrez ; puis rouvrez et choisissez « Sous-tâche de » = « Tâche parente test ».
   *Attendu* : la tâche change de section, puis devient sous-tâche de la parente, sans être supprimée ni dupliquée.
@@ -120,7 +120,7 @@ Le serveur fait tourner sa propre copie du moteur : tant qu'il n'est pas redépl
   *Attendu* : l'événement est créé (14 h – 15 h).
 - [ ] **4.3 Titre et description.** Ouvrez l'événement de 2.1.
   *Attendu* : titre **« TEST synchro – Réviser le calendrier des livrables »** ; description avec « Ouvrir dans Asana : <lien> », « Projet : TEST synchro », « Responsable : … », « Durée estimée : 0,5 h », « Priorité : … » (si remplie), puis les notes de la tâche, **sans** la ligne GCAL-ID. La tâche reçoit la ligne `GCAL-ID: …`.
-- [ ] **4.4 Couleur inchangée.** Sur la tâche de 2.1, choisissez successivement L&M Priorité : Prioritaire, Tâche Prioritaire, Projet Prioritaire, Faible peut être repoussé, puis vide.
+- [ ] **4.4 Couleur inchangée.** Sur la tâche de 2.1, choisissez successivement Priorité : Prioritaire, Tâche Prioritaire, Projet Prioritaire, Faible peut être repoussé, puis vide.
   *Attendu* : la couleur de l'événement ne change jamais ; seule la ligne « Priorité : … » de la description suit.
 - [ ] **4.5 Temps estimé.** Allongez l'événement de 2.1 d'une demi-heure dans Google Agenda.
   *Attendu* : « Durée estimé » (Temps restant) passe à 1 et « Estimated time » (Temps estimé) à 1 h (60 min), si le projet a ces deux colonnes.

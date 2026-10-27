@@ -24,7 +24,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | Sous-tâche de : recherche limitée au projet | Fait | Liste des tâches ouvertes du projet choisi, avec recherche. |
 | Responsable (membres de l'espace, vous par défaut) | Fait | « Aucun responsable » possible. |
 | Durée estimée préremplie, modifiable | Fait | Préremplie avec la durée du rendez-vous, en heures. |
-| L&M Priorité (4 choix + vide) | Fait | Options lues dans le champ Asana. |
+| Priorité (4 choix + vide) | Fait | Options lues dans le champ Asana. |
 | Section (facultative) | Fait | Liste séparée, affichée si le projet a au moins deux sections. |
 | Choix gardés avec « Autres options », champs dans la page complète | Fait | À vérifier en vrai : le libellé exact du bouton (plan de test, section 8). |
 | Masquer pour Absent du bureau, Besoin de concentration, Emplacement de travail | Fait | Aussi dans la fenêtre de détail. À vérifier en vrai : les libellés exacts des onglets Google. |
@@ -38,12 +38,12 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 |---|---|---|
 | Seulement si Agenda rempli ET échéance avec heure | Fait | Date seule : pas d'événement, un commentaire unique le rappelle. |
 | Début et fin selon la règle de la section 1 | Fait | |
-| Titre avec le client (« Girard/Rioux – … ») | Fait | Titre « <projet> – <tâche> » : le nom du projet sert de nom de client. |
+| Titre avec le client (« Client – … ») | Fait | Titre « <projet> – <tâche> » : le nom du projet sert de nom de client. |
 | Description : lien « Ouvrir dans Asana », projet, notes | Fait | |
-| Afficher responsable, durée estimée, L&M Priorité | Fait | Dans la description de l'événement, tenue à jour. |
+| Afficher responsable, durée estimée, Priorité | Fait | Dans la description de l'événement, tenue à jour. |
 | Responsable autre que vous : l'inviter | Fait | Invité avec son courriel Asana (rien si Asana ne le donne pas). Responsable changé : le nouveau est invité, l'ancien retiré seulement si l'extension l'avait ajouté. Avis envoyé, sauf dans un agenda « tâches à faire ». Les liaisons existantes ne reçoivent pas d'invitation tant que le responsable ne change pas. |
 | Option lien Meet (« Visio : … » dans la tâche) | Option désactivée par défaut | Case de la popup « Ajouter un lien Google Meet aux rendez-vous créés depuis Asana » : l'événement reçoit un lien Meet et la ligne « Visio : <lien> » est ajoutée une seule fois à la tâche. |
-| Couleur selon L&M Priorité | Fait | Rouge = Prioritaire, orange = Tâche Prioritaire, violet = Projet Prioritaire, gris = Faible peut être repoussé ; vide = couleur de l'agenda. |
+| Couleur selon Priorité | Fait | Rouge = Prioritaire, orange = Tâche Prioritaire, violet = Projet Prioritaire, gris = Faible peut être repoussé ; vide = couleur de l'agenda. |
 | Bouton « Marquer terminée » dans l'événement | Fait | Dans la fenêtre de détail ; vérifie la ligne GCAL-ID avant de cocher la tâche. |
 | GCAL-ID dans la tâche dès la création | Fait | Comme avant. |
 | Changer le projet ou la sous-tâche dans la fenêtre de l'agenda déplace la tâche | Fait | La tâche est déplacée, jamais supprimée ; la section d'une sous-tâche liée suit aussi. |
@@ -52,7 +52,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 
 | Demande | État | Explication |
 |---|---|---|
-| Sous-tâche créée depuis l'agenda : ajoutée aussi au projet | Fait | Elle porte alors les colonnes Agenda, Durée estimé et L&M Priorité et suit les mêmes règles qu'une tâche. |
+| Sous-tâche créée depuis l'agenda : ajoutée aussi au projet | Fait | Elle porte alors les colonnes Agenda, Durée estimé et Priorité et suit les mêmes règles qu'une tâche. |
 | Mêmes règles qu'une tâche, dans les deux sens | Fait | Pour toute sous-tâche présente dans un projet suivi. |
 | Remonter à la parente pour le client ; titre « … › sous-tâche » ; liens vers la sous-tâche et la parente | Fait | Projet de la sous-tâche, sinon de sa tâche parente. |
 | Surveiller les sous-tâches créées dans Asana (hors projet) | Fait (à vérifier en vrai) | Recherche tour par tour, bornée (au plus 4 lectures par minute, chaque tâche parente au plus toutes les 15 minutes) : une sous-tâche hors projet avec « Agenda » et une échéance avec heure reçoit un événement et est suivie. Incertain : Asana ne semble pas donner la colonne « Agenda » à une sous-tâche hors projet (non vérifié faute d'accès à l'API ici) ; dans ce cas la recherche ne trouve rien. **Ajoutez la sous-tâche au projet pour avoir le champ Agenda** : elle est alors suivie tout de suite. Avec beaucoup de projets cochés, un tour complet peut prendre plusieurs heures. |
@@ -89,7 +89,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 | Demande | État | Explication |
 |---|---|---|
 | Aucun doublon (GCAL-ID) | Fait | Liaison uniquement par identifiant, jamais par titre. |
-| Rendez-vous du téléphone et invitations : les repérer dans « Melanie travail » et proposer une tâche | Fait | Section « Rendez-vous sans tâche » de la popup : réglage « Agenda des rendez-vous » (« Melanie travail » par défaut) et liste des événements des 14 prochains jours sans tâche, avec un lien « Ouvrir dans Google Agenda » où la fenêtre de l'événement propose « Projet Asana ». Lue à l'ouverture de la popup. |
+| Rendez-vous du téléphone et invitations : les repérer dans l’agenda principal et proposer une tâche | Fait | Section « Rendez-vous sans tâche » de la popup : réglage « Agenda des rendez-vous » (l’agenda principal par défaut) et liste des événements des 14 prochains jours sans tâche, avec un lien « Ouvrir dans Google Agenda » où la fenêtre de l'événement propose « Projet Asana ». Lue à l'ouverture de la popup. |
 | Journal des erreurs | Fait | « Dernières erreurs » dans la popup. |
 | Courriel d'avertissement | Non fait | Il faudrait une permission Gmail ou un service de courriel externe ; les erreurs restent visibles dans la popup. |
 | OAuth, aucune clé dans le code | Fait | Comme avant. |
@@ -100,7 +100,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 
 | Demande | État | Explication |
 |---|---|---|
-| Durée estimé, L&M Priorité, Agenda repérés par identifiant | Fait | Jamais par nom : « Priorité », « Priority » et « Estimated time » ne sont pas utilisés. |
+| Durée estimé, Priorité, Agenda repérés par identifiant | Fait | Jamais par nom : « Priorité », « Priority » et « Estimated time » ne sont pas utilisés. |
 | Responsable = assignee | Fait | |
 | Chargée du projet | Non fait | Aucune demande ne l'utilise. |
 
@@ -113,7 +113,7 @@ Point par point, la liste d'améliorations du 19 octobre 2026 et ce que la versi
 **Comment la retirer** : le chemin exact des menus d'Asana change souvent et n'a pas pu être vérifié ici. La démarche générale :
 
 1. Dans Asana, cliquez sur votre photo de profil › **Paramètres** (Settings) › onglet **Applications** (Apps). Repérez **Google Calendar** et retirez son accès (« Retirer l'accès » / « Deauthorize »).
-2. Si l'application est activée pour toute l'organisation, une personne administratrice de l'espace L&M Design la désactive depuis la **Console d'administration** › **Applications** (Admin console › Apps). Chaque membre de l'équipe qui l'a autorisée doit sinon faire l'étape 1.
+2. Si l'application est activée pour toute l'organisation, une personne administratrice de l'espace Asana de l'entreprise la désactive depuis la **Console d'administration** › **Applications** (Admin console › Apps). Chaque membre de l'équipe qui l'a autorisée doit sinon faire l'étape 1.
 3. Si un module Asana est installé dans Google Agenda (icône Asana dans le panneau latéral de droite) : ouvrez-le › menu ⋮ › **Gérer le module complémentaire** › **Désinstaller**, ou passez par Google Workspace Marketplace › **Gérer les applications**.
 4. Rechargez Asana (F5) et vérifiez qu'une tâche n'affiche plus « Ajouter un événement Google Agenda ».
 

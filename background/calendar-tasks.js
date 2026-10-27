@@ -338,7 +338,7 @@ function taskNotesFromEvent(event) {
     .join('\n\n');
 }
 
-// Colonnes « Agenda », « Durée estimé », « Estimated time » et « L&M Priorité » du
+// Colonnes « Agenda », « Durée estimé », « Estimated time » et « Priorité » du
 // projet, lues en un seul appel. Renvoie { agenda, duration, estimatedTime, priority } :
 // agenda = { fieldGid, optionGid } si le projet porte le champ et que l'agenda a son
 // option ; duration / estimatedTime / priority = true si le projet a ce champ (fields.js).
@@ -416,7 +416,7 @@ async function createTaskFromEvent(event, calendarId, project, fields, sectionGi
 
   if (parentGid) {
     // D5 : sous-tâche créée sous sa tâche parente, puis ajoutée aussi au projet
-    // (colonnes « Agenda », « Durée estimé », « L&M Priorité »). Un échec la
+    // (colonnes « Agenda », « Durée estimé », « Priorité »). Un échec la
     // laisse sous sa tâche parente, liée, et il est signalé.
     delete body.projects;
     const task = await asanaRequest('POST', `/tasks/${parentGid}/subtasks`, { body, query: { opt_fields: 'gid,name' } });
@@ -429,7 +429,7 @@ async function createTaskFromEvent(event, calendarId, project, fields, sectionGi
       if (Object.keys(customFields).length) await asanaRequest('PUT', `/tasks/${task.gid}`, { body: { custom_fields: customFields } });
     } catch (error) {
       await logError('Google Agenda → Asana', inProject
-        ? `Sous-tâche « ${name} » ajoutée au projet sans ses colonnes (« Agenda », « Durée estimé », « L&M Priorité ») : ${error.message}`
+        ? `Sous-tâche « ${name} » ajoutée au projet sans ses colonnes (« Agenda », « Durée estimé », « Priorité ») : ${error.message}`
         : `Sous-tâche « ${name} » créée sous sa tâche parente mais pas ajoutée au projet « ${project.name} » : ${error.message}`);
     }
     return {
@@ -523,7 +523,7 @@ async function createLinkedTask({ event, calendarId }, project, token, { section
   return result;
 }
 
-// Responsable, « Durée estimé » et « L&M Priorité » choisis dans la page pour
+// Responsable, « Durée estimé » et « Priorité » choisis dans la page pour
 // un événement déjà lié : la tâche est relue (sa ligne GCAL-ID doit désigner
 // l'événement), seules les valeurs différentes sont écrites. Un champ absent
 // de la tâche (projet sans cette colonne) est ignoré ; estimateHours null ne
@@ -1043,7 +1043,7 @@ async function eventLinkInfo(eventRef) {
 
 // R5 « Rendez-vous sans tâche » (popup) : événements des 14 prochains jours de
 // l'agenda des rendez-vous (réglage appointmentsCalendarId, sinon l'agenda
-// nommé « Melanie travail »), sans liaison (paire, série liée, asanaTaskId),
+// principal du compte), sans liaison (paire, série liée, asanaTaskId),
 // hors invitations refusées et « Absent du bureau », « Besoin de concentration »,
 // « Emplacement de travail ». Une requête, gardée 60 s ; lecture seule, tourne
 // aussi sur le serveur.
@@ -1053,7 +1053,7 @@ let appointmentsCache = null;
 async function appointmentsCalendarId() {
   const { appointmentsCalendarId: chosen, googleCalendars = [] } = await chrome.storage.local.get(['appointmentsCalendarId', 'googleCalendars']);
   return (googleCalendars.find((calendar) => calendar.id === chosen)
-    || googleCalendars.find((calendar) => normalizedFieldName(calendar.name) === 'melanie travail'))?.id || null;
+    || googleCalendars.find((calendar) => calendar.primary))?.id || null;
 }
 
 async function unlinkedAppointments() {
@@ -1108,7 +1108,7 @@ async function completeLinkedTask(eventRef) {
   return { ok: true, taskName: task.name || taskGid };
 }
 
-// Listes « Responsable » et « L&M Priorité » de la page Google Agenda : membres
+// Listes « Responsable » et « Priorité » de la page Google Agenda : membres
 // de l'espace du projet (nom et courriel : deux homonymes se distinguent ; sans
 // nom, le courriel), triés par nom, et options activées du champ PRIORITY_FIELD_GID, gardés
 // une heure en mémoire (service worker ou serveur). Lecture seule.

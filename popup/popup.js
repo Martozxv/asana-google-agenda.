@@ -359,7 +359,7 @@ function renderAppointments(data) {
   const calendars = data.googleConnected === true ? data.googleCalendars || [] : [];
   // Pendant une relecture : le choix affiché est gardé.
   const chosen = appointments ? appointments.calendarId || '' : select.value;
-  select.replaceChildren(new Option('Par défaut (« Melanie travail »)', ''), ...calendars.map((calendar) => new Option(calendar.name, calendar.id)));
+  select.replaceChildren(new Option('Par défaut (agenda principal)', ''), ...calendars.map((calendar) => new Option(calendar.name, calendar.id)));
   select.value = calendars.some((calendar) => calendar.id === chosen) ? chosen : '';
   select.disabled = !calendars.length;
   const list = document.getElementById('appointments');

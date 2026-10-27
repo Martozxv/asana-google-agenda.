@@ -98,7 +98,7 @@ On déploie d'abord le serveur, encore incomplet, pour connaître son adresse : 
    Wrangler assemble d'abord le moteur de l'extension (ligne `[custom build] dist/engine.js assemblé.`), puis envoie le serveur chez Cloudflare.
 2. **La première fois**, Wrangler peut vous faire choisir votre sous-domaine `workers.dev` :
    - à la question `Would you like to register a workers.dev subdomain now?`, tapez `y` puis **Entrée** ;
-   - à la question `What would you like your workers.dev subdomain to be?`, tapez un nom en lettres minuscules, chiffres et tirets (par exemple `letmdesign`), puis **Entrée**.
+   - à la question `What would you like your workers.dev subdomain to be?`, tapez un nom en lettres minuscules, chiffres et tirets (par exemple le nom de votre entreprise), puis **Entrée**.
 3. À la fin, Wrangler affiche l'**adresse du serveur**, de la forme :
    ```
    https://asana-google-agenda-sync.<sous-domaine>.workers.dev
@@ -141,7 +141,7 @@ La **clé du serveur** le protège : seule une extension qui la connaît peut s'
 Le serveur a besoin de son **propre** client OAuth Google, de type « Application Web » : le client « Extension Chrome » existant ne sert qu'à l'extension. Sur [console.cloud.google.com](https://console.cloud.google.com), sélectionnez **le même projet** que pour l'extension.
 
 1. **Audience** : Menu ☰ › **Google Auth Platform** › **Audience**.
-   - **Si possible, passez en « Interne »** avec le bouton **Rendre interne** (*Make internal*). C'est possible avec un compte Google Workspace (letmdesign.com) lorsque le projet appartient à votre organisation. Seuls les comptes de votre organisation peuvent alors se connecter, sans liste d'utilisateurs test ni écran « application non validée », et l'accès du serveur n'expire pas.
+   - **Si possible, passez en « Interne »** avec le bouton **Rendre interne** (*Make internal*). C'est possible avec un compte Google Workspace (le domaine de votre entreprise) lorsque le projet appartient à votre organisation. Seuls les comptes de votre organisation peuvent alors se connecter, sans liste d'utilisateurs test ni écran « application non validée », et l'accès du serveur n'expire pas.
    - **Sinon**, gardez « Externe » et cliquez sur **Publier l'application** (*Publish app*) pour passer « En production ». À la connexion, Google affichera « Google n'a pas validé cette application » : cliquez sur **Paramètres avancés**, puis sur **Accéder à … (non sécurisé)**. Pour votre propre usage, aucune validation par Google n'est nécessaire.
    - **Pourquoi** : en mode « Test » (audience Externe), Google fait expirer l'accès durable du serveur **7 jours** après la connexion ([source](https://developers.google.com/identity/protocols/oauth2#expiration)), et le serveur s'arrêterait chaque semaine. Ce réglage vaut pour tout le projet, donc aussi pour l'extension.
 2. **Client** : Google Auth Platform › **Clients** › **Créer un client**.
@@ -193,7 +193,7 @@ Dans la popup de l'extension :
 3. **Clé du serveur** : la clé de l'étape 3.
 4. Cliquez sur **Utiliser ce serveur** (« Vérification… »). L'extension vérifie l'adresse et la clé, envoie au serveur ses liaisons et réglages existants, puis le serveur prend le relais. La section affiche « actif », avec l'adresse et « état reçu le … ». En cas de problème, un message s'affiche sous le bouton (voir [Dépannage](#dépannage)).
 5. Section **Connexions** : les lignes **Google Agenda** et **Asana** montrent maintenant les connexions **du serveur** (« Non connecté au serveur »).
-   - **Google Agenda › Connecter** : un onglet s'ouvre sur le serveur, puis sur Google. Choisissez votre compte letmdesign.com, acceptez et **cochez les deux accès** demandés. La page « Google Agenda est connecté au serveur » s'affiche : fermez l'onglet.
+   - **Google Agenda › Connecter** : un onglet s'ouvre sur le serveur, puis sur Google. Choisissez votre compte de l’entreprise, acceptez et **cochez les deux accès** demandés. La page « Google Agenda est connecté au serveur » s'affiche : fermez l'onglet.
    - **Asana › Connecter** : autorisez l'accès sur la page d'Asana. La page « Asana est connecté au serveur » s'affiche : fermez l'onglet.
    - Rouvrez la popup : les deux lignes indiquent « Connecté au serveur ». Le lien de connexion n'est valable que 10 minutes et ne sert qu'une fois : en cas de « Lien de connexion expiré », cliquez de nouveau sur **Connecter**.
 6. Ligne **Google sur cet ordinateur** : elle doit indiquer « Connecté » (sinon, cliquez sur **Connecter**). Cette connexion de l'ordinateur reste nécessaire pour la liste « Projet Asana » dans Google Agenda : l'extension y repère le nouvel événement avec cette connexion, puis le serveur crée la tâche. La connexion Asana de l'ordinateur et le champ « Secret client Asana » ne servent plus en mode serveur (le champ est masqué).

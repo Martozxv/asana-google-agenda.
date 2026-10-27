@@ -11,7 +11,7 @@ function isGid(value) {
   return typeof value === 'string' && /^\d{1,30}$/.test(value);
 }
 
-// Responsable, « Durée estimé » et « L&M Priorité » choisis dans la page Google
+// Responsable, « Durée estimé » et « Priorité » choisis dans la page Google
 // Agenda : seules les clés présentes sont gardées (absente = rien à changer).
 // assigneeGid : gid ou null ; estimateHours : nombre ≥ 0 ou null ;
 // priorityOptionGid : gid ou null. Toute autre valeur : message refusé.
@@ -149,7 +149,7 @@ const sharedActions = {
       source: 'Synchronisation',
       run: ({ enabled }) => chrome.storage.local.set({ fillActualTime: enabled === true }),
     },
-    // R5 : « Agenda des rendez-vous » ; null : retour au défaut (« Melanie travail »).
+    // R5 : « Agenda des rendez-vous » ; null : retour au défaut (l’agenda principal).
     setAppointmentsCalendar: {
       source: 'Rendez-vous sans tâche',
       run: async ({ calendarId }) => {
@@ -208,7 +208,7 @@ const sharedActions = {
         }));
       },
     },
-    // Listes « Responsable » et « L&M Priorité » de la page (lecture seule).
+    // Listes « Responsable » et « Priorité » de la page (lecture seule).
     getPickerOptions: {
       source: 'Google Agenda (page)',
       run: ({ projectGid }) => {
