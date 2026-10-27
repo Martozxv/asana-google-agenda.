@@ -179,20 +179,6 @@ p { margin: 0; }
 .rule h3 { font-size: 20px; font-weight: 500; letter-spacing: -.01em; }
 .rule p { color: var(--mute); font-size: 15px; margin-top: 8px; max-width: 28em; }
 
-/* Tarifs */
-.plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.plan { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 26px; display: grid; gap: 14px; }
-.plan.main { background: var(--coal); color: var(--on-coal); border-color: var(--coal); }
-.plan h3 { font-size: 22px; font-weight: 500; letter-spacing: -.01em; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.badge { font: 600 12px/1 var(--f-ui); background: var(--brass); color: var(--coal); border-radius: 4px; padding: 6px 9px; letter-spacing: 0; }
-.price { font: 300 52px/1 var(--f-disp); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.price small { font: 400 15px var(--f-ui); letter-spacing: 0; color: var(--mute); margin-left: 6px; }
-.plan.main .price small, .plan.main .for { color: var(--coal-mute); }
-.for { color: var(--mute); font-size: 15px; }
-.plan ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 15px; }
-.plan li::before { content: "✓"; color: var(--blue-ink); margin-right: 10px; }
-.plan.main li::before { color: var(--blue); }
-.plan .btn { justify-content: center; }
 
 /* Questions */
 .faq { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--line); }
@@ -207,14 +193,11 @@ p { margin: 0; }
 .final { padding-block: 120px 40px; overflow: hidden; }
 .final h2 { font-size: clamp(40px, 6vw, 78px); line-height: 1; text-align: center; max-width: 12em; margin: 0 auto; }
 .final .lead { text-align: center; color: var(--coal-mute); margin-top: 18px; }
-.final .cta-row { display: flex; justify-content: center; margin-top: 30px; }
 .foot { margin-top: 110px; padding-top: 26px; border-top: 1px solid rgba(255, 236, 214, .1); display: flex; flex-wrap: wrap; gap: 14px 28px; justify-content: space-between; font-size: 14px; color: var(--coal-mute); }
 .foot nav { display: flex; flex-wrap: wrap; gap: 20px; }
 .foot a { text-decoration: none; }
 .foot a:hover { color: var(--on-coal); }
 
-.dock { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 25; }
-.dock a { display: inline-flex; align-items: center; gap: 10px; background: rgba(32, 29, 25, .95); color: var(--on-coal); border: 1px solid var(--win-line); border-radius: 8px; padding: 12px 20px; text-decoration: none; font-weight: 600; box-shadow: 0 10px 30px rgba(0, 0, 0, .3); white-space: nowrap; }
 
 @media (max-width: 860px) {
   .nav-links { display: none; }
@@ -222,7 +205,7 @@ p { margin: 0; }
   .row, .row.flip { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .row.flip .copy { order: 0; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rules, .plans { grid-template-columns: minmax(0, 1fr); }
+  .rules { grid-template-columns: minmax(0, 1fr); }
   .section, .everywhere { padding-block: 80px; }
 }
 @media (max-width: 520px) {
@@ -238,10 +221,9 @@ p { margin: 0; }
     <nav class="nav-links" aria-label="Principale">
       <a href="#fonctions">Fonctions</a>
       <a href="#garanties">Garanties</a>
-      <a href="#tarifs">Tarifs</a>
       <a href="#questions">Questions</a>
     </nav>
-    <a class="btn btn-light" href="#tarifs">Voir les tarifs</a>
+    <a class="btn btn-light" href="#fonctions">Voir les fonctions</a>
   </div>
 </header>
 
@@ -252,7 +234,7 @@ p { margin: 0; }
       <h1>Vos rendez-vous deviennent des tâches. Sans rien recopier.</h1>
       <p class="lede">Créez un rendez-vous, choisissez un projet Asana : la tâche est prête, avec ses heures, sa durée et son responsable. Et ce qui change d'un côté suit de l'autre.</p>
       <div class="hero-cta">
-        <a class="btn btn-light" href="#tarifs">Voir les tarifs</a>
+        <a class="btn btn-light" href="#fonctions">Voir les fonctions</a>
         <small>Extension Chrome, installée en trois minutes</small>
       </div>
       <div class="scene hero-scene sheet" id="sHero" role="img" aria-label="Animation : un rendez-vous créé dans Google Agenda, avec le projet Asana choisi, devient une tâche Asana avec ses heures, sa durée et son responsable.">
@@ -481,22 +463,6 @@ p { margin: 0; }
     </div>
   </section>
 
-  <section class="section" id="tarifs" style="padding-top:0">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Des prix simples.</h2>
-        <p>Un abonnement par équipe, sans engagement. Prix annoncés au lancement.</p>
-      </div>
-      <div class="plans">
-        <div class="plan"><h3>Solo</h3><div class="price">À venir</div><p class="for">Une personne et son agenda.</p>
-          <ul><li>Les deux sens de synchronisation</li><li>Projet, section, sous-tâches</li><li>Synchronisation chaque minute</li></ul><a class="btn btn-dark" href="#essai">Choisir Solo</a></div>
-        <div class="plan main"><h3>Équipe <span class="badge">Le plus choisi</span></h3><div class="price">À venir</div><p class="for">De 2 à 10 personnes.</p>
-          <ul><li>Tout le forfait Solo</li><li>Serveur toujours actif, Chrome fermé</li><li>Changements reçus en quelques secondes</li><li>Invitations et sous-tâches</li></ul><a class="btn btn-light" href="#essai">Choisir Équipe</a></div>
-        <div class="plan"><h3>Studio</h3><div class="price">À venir</div><p class="for">Plus de dix personnes.</p>
-          <ul><li>Tout le forfait Équipe</li><li>Installation accompagnée</li><li>Plusieurs espaces Asana</li><li>Support prioritaire</li></ul><a class="btn btn-dark" href="#essai">Parler du forfait Studio</a></div>
-      </div>
-    </div>
-  </section>
 
   <section class="section" id="questions" style="padding-top:0">
     <div class="wrap">
@@ -514,17 +480,15 @@ p { margin: 0; }
   <section class="final concrete" id="essai">
     <div class="wrap">
       <h2>Votre prochain rendez-vous est déjà une tâche.</h2>
-      <div class="cta-row"><a class="btn btn-light" href="#tarifs">Voir les tarifs</a></div>
       <footer class="foot">
         <span>© 2026 Agendo</span>
-        <nav aria-label="Pied de page"><a href="#fonctions">Fonctions</a><a href="#garanties">Garanties</a><a href="#tarifs">Tarifs</a><a href="#questions">Questions</a></nav>
+        <nav aria-label="Pied de page"><a href="#fonctions">Fonctions</a><a href="#garanties">Garanties</a><a href="#questions">Questions</a></nav>
         <span>Fait à Montréal</span>
       </footer>
     </div>
   </section>
 </main>
 
-<div class="dock"><a href="#tarifs"><span class="mark" aria-hidden="true"></span>Voir les tarifs</a></div>
 
 <script>
 (() => {
