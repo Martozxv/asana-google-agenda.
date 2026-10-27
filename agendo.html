@@ -189,38 +189,62 @@ p { margin: 0; }
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq details p { padding: 0 0 22px; color: var(--mute); max-width: 40em; }
 
-/* Essayer : démo interactive, entièrement simulée dans la page */
+/* Essayer : démo interactive, entièrement simulée dans la page (comme Google Agenda + l'extension) */
 .try { padding-block: 112px; }
 .try .section-head p { color: var(--coal-mute); }
 .lab { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; align-items: start; }
-.lab .win { position: relative; }
-.lab-cal { position: relative; height: 372px; }
-.lab-cal .days { top: 0; padding-left: 52px; }
-.lab-cal .grid { top: 46px; }
-.lab-cal .hr { width: 44px; }
-.lab-cal .grid { background-image: repeating-linear-gradient(180deg, rgba(255, 236, 214, .07) 0 1px, transparent 1px 48px); }
-.lab-cal .ev { cursor: pointer; border: 0; text-align: left; font: inherit; color: #f5f8fd; }
-.lab-cal .ev.sel { box-shadow: inset 3px 0 0 var(--blue), 0 0 0 2px #e3ecfb; }
-.lab-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 16px; border-top: 1px solid rgba(255, 236, 214, .08); font-size: 14px; }
-.lab-form label { display: grid; gap: 5px; color: var(--coal-mute); }
-.lab-form .wide { grid-column: 1 / -1; }
-.lab-form input, .lab-form select { font: inherit; color: #f1ebe3; background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 236, 214, .18); border-radius: 5px; padding: 8px 10px; min-width: 0; }
-.lab-form input:focus-visible, .lab-form select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-.lab-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.lab .win { position: relative; overflow: visible; }
+.lab-body { position: relative; height: 442px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.lab-body .days { top: 0; padding-left: 48px; }
+.lab-body .grid { top: 46px; background-image: repeating-linear-gradient(180deg, rgba(255, 236, 214, .07) 0 1px, transparent 1px 44px); cursor: cell; }
+.lab-body .hr { width: 40px; }
+.lab-body .vl { top: 0; }
+.lab-body .ev { cursor: grab; touch-action: none; }
+.lab-body .ev.drag { cursor: grabbing; opacity: .85; z-index: 4; }
+.lab-body .ev .grip { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: ns-resize; }
+.lab-body .ev.ghostnew { background: rgba(143, 182, 240, .1); box-shadow: inset 0 0 0 2px rgba(143, 182, 240, .8); }
+.lab-body .ev.ghostnew b { color: #a9bcd9; font-weight: 500; }
+.lab-hint { padding: 10px 16px; border-top: 1px solid rgba(255, 236, 214, .08); font-size: 13px; color: var(--coal-mute); }
+.ldlg { position: absolute; z-index: 10; width: 360px; max-width: calc(100% - 16px); border-radius: 8px; background: linear-gradient(176deg, #36312a, #2a2621); border: 1px solid rgba(255, 236, 214, .15); box-shadow: 0 34px 70px -20px rgba(0, 0, 0, .8); font-size: 14px; color: #f1ebe3; }
+.ldlg-top { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 10px 0; }
+.ldlg-x { border: 0; background: none; color: #a99f92; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+.ldlg-x:hover { color: #f1ebe3; background: rgba(255, 236, 214, .08); }
+.ldlg-body { padding: 4px 18px 16px; display: grid; gap: 10px; }
+.ldlg-title { font: 500 19px/1.2 var(--f-ui); color: #f6f1ea; background: transparent; border: 0; border-bottom: 2px solid var(--blue); padding: 6px 0; width: 100%; }
+.ldlg-title:focus { outline: none; }
+.ldlg-tabs { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.ldlg-tabs span { padding: 5px 9px; border-radius: 5px; color: #b3a99c; }
+.ldlg-tabs span.on { background: rgba(143, 182, 240, .2); color: #dbe7fb; }
+.ldlg-when { color: #d9d1c6; }
+.ldlg-when small { display: block; color: #a99f92; font-size: 12.5px; margin-top: 2px; }
+.lpick { display: grid; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 236, 214, .1); }
+.lrow { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: center; }
+.lrow label { color: #a99f92; font-size: 13px; }
+.lrow select, .lrow input, .lab-tasks select { font: inherit; font-size: 13.5px; color: #f1ebe3; background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 236, 214, .18); border-radius: 5px; padding: 6px 8px; min-width: 0; width: 100%; }
+.lrow select:focus-visible, .lrow input:focus-visible, .lab-tasks select:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.ldlg-foot { display: flex; justify-content: flex-end; gap: 10px; align-items: center; margin-top: 4px; }
 .lab-btn { font: 600 14px/1 var(--f-ui); padding: 9px 14px; border-radius: 5px; border: 1px solid rgba(255, 236, 214, .2); background: transparent; color: #f1ebe3; cursor: pointer; }
 .lab-btn:hover { border-color: rgba(255, 236, 214, .5); }
 .lab-btn.primary { background: var(--blue); color: #10203a; border-color: var(--blue); }
-.lab-btn:disabled { opacity: .4; cursor: default; }
+.lab-btn.link { border: 0; color: var(--blue); padding-inline: 4px; }
+.linked { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: #d9d1c6; }
+.linked b { color: var(--blue); font-weight: 600; }
 .lab-tasks { min-height: 120px; }
-.lab-tasks .trow { position: relative; left: auto; right: auto; grid-template-columns: 20px minmax(0, 1fr) auto; }
+.lab-tasks .trow { position: relative; left: auto; right: auto; grid-template-columns: 20px minmax(0, 1fr) 104px auto; align-items: start; }
 .lab-tasks .box { cursor: pointer; appearance: none; -webkit-appearance: none; margin: 1px 0 0; }
 .lab-tasks .del { border: 0; background: none; color: var(--coal-mute); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .lab-tasks .del:hover { color: #f1ebe3; }
+.lab-tasks .ttl[contenteditable] { outline: none; border-radius: 3px; }
+.lab-tasks .ttl[contenteditable]:focus { box-shadow: 0 0 0 2px rgba(143, 182, 240, .6); }
+.lab-colhead { display: grid; grid-template-columns: 20px minmax(0, 1fr) 104px auto; gap: 12px; padding: 8px 16px; font: 500 11.5px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: #968c7f; border-bottom: 1px solid rgba(255, 236, 214, .07); }
+.lab-add { margin: 10px 16px 14px; }
 .lab-empty { padding: 16px; color: var(--coal-mute); font-size: 14px; }
 .lab-log { margin-top: 14px; min-height: 1.4em; font: 500 13px/1.4 var(--f-mono); color: var(--brass); }
-.lab-note { margin-top: 14px; color: var(--coal-mute); font-size: 14px; }
+.lab-note { margin-top: 10px; color: var(--coal-mute); font-size: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.lab-toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 11; padding: 10px 14px; border-radius: 6px; background: #f1ebe3; color: #1d1a16; font-size: 14px; font-weight: 500; box-shadow: 0 18px 30px -12px rgba(0, 0, 0, .7); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
 @keyframes labFlash { from { box-shadow: inset 0 0 0 999px rgba(220, 170, 94, .35); } to { box-shadow: inset 0 0 0 999px rgba(220, 170, 94, 0); } }
 .lab .lit { animation: labFlash .8s ease-out; }
+@media (max-width: 520px) { .lrow { grid-template-columns: minmax(0, 1fr); gap: 4px; } .lab-tasks .trow, .lab-colhead { grid-template-columns: 20px minmax(0, 1fr) 92px auto; gap: 8px; } }
 
 /* Nous écrire */
 .write { display: grid; gap: 12px; max-width: 520px; margin: 26px auto 0; text-align: left; }
@@ -452,34 +476,23 @@ p { margin: 0; }
     <div class="wrap">
       <div class="section-head">
         <h2>Essayez-le ici, sans rien installer.</h2>
-        <p>Créez un rendez-vous et choisissez un projet : la tâche apparaît. Déplacez-le, cochez la tâche, supprimez l'un ou l'autre pour voir l'autre côté suivre.</p>
+        <p>Comme dans Google Agenda : cliquez sur une case vide pour créer un rendez-vous et choisissez un projet Asana. Glissez-le, tirez son bas, ouvrez-le, cochez la tâche ou supprimez-la : l'autre côté suit.</p>
       </div>
       <div class="lab">
-        <div class="win">
-          <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Google Agenda</span><span class="info">Semaine d'essai</span></div>
-          <div class="lab-cal" id="labCal" aria-label="Agenda d'essai">
+        <div class="win" id="labCalWin">
+          <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Google Agenda</span><span class="info">Octobre 2026</span></div>
+          <div class="lab-body" id="labCal" aria-label="Agenda d'essai : cliquez sur une case vide pour créer un rendez-vous">
             <div class="days"><span>Lun.<b>27</b></span><span>Mar.<b>28</b></span><span>Mer.<b>29</b></span></div>
-            <div class="grid"></div>
-            <div class="hr" style="top:46px">9 h</div><div class="hr" style="top:94px">10 h</div><div class="hr" style="top:142px">11 h</div><div class="hr" style="top:190px">12 h</div><div class="hr" style="top:238px">13 h</div><div class="hr" style="top:286px">14 h</div>
+            <div class="grid" id="labGrid"></div>
           </div>
-          <form class="lab-form" id="labForm" autocomplete="off">
-            <label class="wide">Titre du rendez-vous<input id="labTitle" maxlength="60" value="Visite de chantier"></label>
-            <label>Jour<select id="labDay"><option value="0">Lundi 27</option><option value="1" selected>Mardi 28</option><option value="2">Mercredi 29</option></select></label>
-            <label>Heure<select id="labHour"><option>9</option><option selected>10</option><option>11</option><option>12</option><option>13</option></select></label>
-            <label>Durée<select id="labDur"><option value="30">30 min</option><option value="60" selected>1 h</option><option value="90">1 h 30</option><option value="120">2 h</option></select></label>
-            <label>Projet Asana<select id="labProj"><option value="">Aucun, pas de tâche</option><option selected>Gendron, cuisine</option><option>Lavoie, sous-sol</option><option>Côté, bureau</option></select></label>
-            <label class="wide">Responsable<select id="labResp"><option>Léa Côté</option><option>Marc Bouchard</option><option>Sophie Gagnon</option></select></label>
-            <div class="lab-actions">
-              <button type="button" class="lab-btn" id="labMove" disabled>Déplacer d'une heure</button>
-              <button type="button" class="lab-btn" id="labDelEv" disabled>Supprimer le rendez-vous</button>
-              <button type="submit" class="lab-btn primary">Enregistrer</button>
-            </div>
-          </form>
+          <div class="lab-hint">Clic ou double-clic sur une case vide : nouveau rendez-vous. Glisser : déplacer. Tirer le bas : changer la durée.</div>
         </div>
         <div>
           <div class="win">
-            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Asana</span><span class="info">Tâches</span></div>
+            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Asana</span><span class="info">Mes tâches</span></div>
+            <div class="lab-colhead"><span></span><span>Nom de la tâche</span><span>Agenda</span><span></span></div>
             <div class="lab-tasks" id="labTasks"></div>
+            <button type="button" class="lab-btn lab-add" id="labAdd">+ Ajouter une tâche</button>
           </div>
           <p class="lab-log" id="labLog" role="status" aria-live="polite"></p>
           <p class="lab-note">Démonstration : rien n'est envoyé à Google ni à Asana. <button type="button" class="lab-btn" id="labReset">Recommencer</button></p>
@@ -750,106 +763,291 @@ p { margin: 0; }
   if (!reduced) requestAnimationFrame(frame);
 })();
 
-// Essayer : démo locale. Un rendez-vous et sa tâche sont reliés par un identifiant ;
-// rien ne quitte la page.
+// Essayer : démo locale qui imite Google Agenda avec l'extension. Un rendez-vous
+// et sa tâche sont reliés par un identifiant ; rien ne quitte la page.
 (() => {
   const $ = (id) => document.getElementById(id);
-  const cal = $('labCal'), tasksBox = $('labTasks'), log = $('labLog');
-  const HOUR_PX = 48, TOP = 46, FIRST_HOUR = 9;
-  const days = ['lun. 27', 'mar. 28', 'mer. 29'];
-  let items, nextId, selected;
-  const fmt = (h, m) => `${h}:${String(m).padStart(2, '0')}`;
-  const timeText = (it) => { const end = it.hour * 60 + it.dur; return `${fmt(it.hour, 0)}–${fmt(Math.floor(end / 60), end % 60)}`; };
-  const flash = (el) => { if (!el) return; el.classList.remove('lit'); void el.offsetWidth; el.classList.add('lit'); };
-  const say = (text) => { log.textContent = text; };
+  const win = $('labCalWin'), cal = $('labCal'), grid = $('labGrid'), tasksBox = $('labTasks'), log = $('labLog');
+  const H = 44, TOP = 46, GUT = 48, FIRST = 8, LAST = 17, SNAP = 15;
+  const DAYS = ['lundi 27 octobre', 'mardi 28 octobre', 'mercredi 29 octobre'];
+  const SHORT = ['27 oct.', '28 oct.', '29 oct.'];
+  const PROJECTS = ['Gendron, cuisine', 'Lavoie, sous-sol', 'Côté, bureau'];
+  const SECTIONS = { 'Gendron, cuisine': ['Conception', 'Chantier'], 'Lavoie, sous-sol': ['Plans', 'Travaux'], 'Côté, bureau': ['Aménagement'] };
+  const PEOPLE = ['Léa Côté', 'Marc Bouchard', 'Sophie Gagnon'];
+  const PRIOS = ['Aucune', 'Prioritaire', 'Tâche prioritaire', 'Faible, peut être repoussé'];
+  let items, nextId, dlg, toastTimer;
+
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const hm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  const span = (it) => `${hm(it.start)}–${hm(it.end)}`;
+  const durText = (min) => [Math.floor(min / 60) ? `${Math.floor(min / 60)} h` : '', min % 60 ? `${min % 60} min` : ''].filter(Boolean).join(' ');
+  const colW = () => (cal.clientWidth - GUT) / 3;
+  const say = (t) => { log.textContent = t; };
+  const flashTask = (id) => { const r = tasksBox.querySelector(`.trow[data-id="${id}"]`); if (r) { r.classList.remove('lit'); void r.offsetWidth; r.classList.add('lit'); } };
+  const flashEvent = (id) => { const e = cal.querySelector(`.ev[data-id="${id}"]`); if (e) { e.classList.remove('lit'); void e.offsetWidth; e.classList.add('lit'); } };
+  function toast(text) {
+    win.querySelector('.lab-toast')?.remove(); clearTimeout(toastTimer);
+    const t = el('div', { className: 'lab-toast', textContent: text }); win.append(t);
+    toastTimer = setTimeout(() => t.remove(), 3500);
+  }
 
   function reset() {
-    items = [{ id: 1, title: 'Appel avec la cliente', day: 0, hour: 10, dur: 60, project: 'Gendron, cuisine', resp: 'Léa Côté', hasEvent: true, hasTask: true, done: false, dated: true }];
-    nextId = 2; selected = null; say('');
+    closeDlg();
+    items = [
+      { id: 1, title: 'Appel avec la cliente', day: 0, start: 600, end: 660, project: 'Gendron, cuisine', section: 'Conception', resp: 'Léa Côté', prio: 'Aucune', done: false, hasEvent: true, hasTask: true, dated: true, agenda: 'Studio' },
+      { id: 2, title: 'Mesures de la salle de bain', day: 2, start: 840, end: 900, project: 'Lavoie, sous-sol', section: 'Plans', resp: 'Marc Bouchard', prio: 'Prioritaire', done: false, hasEvent: false, hasTask: true, dated: true, agenda: '' },
+    ];
+    nextId = 3; say('');
     render();
   }
+
+  // --- Agenda -------------------------------------------------------------------------
+  function buildGrid() {
+    cal.querySelectorAll('.hr, .vl').forEach((e) => e.remove());
+    for (let h = FIRST; h <= LAST; h++) cal.append(el('div', { className: 'hr', textContent: `${h} h`, style: `top:${TOP + (h - FIRST) * H}px` }));
+    for (let d = 0; d < 3; d++) cal.append(el('div', { className: 'vl', style: `left:${GUT + d * colW()}px` }));
+  }
+  const yOf = (min) => TOP + (min - FIRST * 60) / 60 * H;
+  const minOf = (y) => Math.round(((y - TOP) / H * 60 + FIRST * 60) / SNAP) * SNAP;
 
   function render() {
+    buildGrid();
     cal.querySelectorAll('.ev').forEach((e) => e.remove());
-    const colW = (cal.clientWidth - 52) / 3;
     for (const it of items.filter((x) => x.hasEvent)) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'ev' + (it.id === selected ? ' sel' : ''); b.dataset.id = it.id;
-      b.style.left = `${54 + it.day * colW}px`; b.style.width = `${colW - 6}px`;
-      b.style.top = `${TOP + (it.hour - FIRST_HOUR) * HOUR_PX + 2}px`; b.style.height = `${Math.max(26, it.dur / 60 * HOUR_PX - 4)}px`;
-      const t = document.createElement('b'); t.textContent = (it.done ? '✓ ' : '') + it.title;
-      const sm = document.createElement('small'); sm.textContent = timeText(it);
-      b.append(t, sm);
-      b.setAttribute('aria-pressed', String(it.id === selected));
-      b.addEventListener('click', () => { selected = selected === it.id ? null : it.id; render(); });
+      const b = el('div', { className: 'ev' + (it.ghost ? ' ghostnew' : '') });
+      b.dataset.id = it.id; b.tabIndex = 0; b.setAttribute('role', 'button');
+      b.setAttribute('aria-label', `${it.done ? 'Terminé, ' : ''}${it.title || 'Sans titre'}, ${DAYS[it.day]}, ${span(it)}`);
+      Object.assign(b.style, { left: `${GUT + it.day * colW() + 2}px`, width: `${colW() - 6}px`, top: `${yOf(it.start) + 1}px`, height: `${Math.max(22, (it.end - it.start) / 60 * H - 3)}px` });
+      b.append(el('b', { textContent: (it.done ? '✓ ' : '') + (it.title || '(Sans titre)') }), el('small', { textContent: span(it) }));
+      if (!it.ghost) b.append(el('span', { className: 'grip' }));
+      b.addEventListener('pointerdown', (e) => startDrag(e, it, b));
+      b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(it); } if (e.key === 'Delete' || e.key === 'Backspace') deleteEvent(it); });
       cal.append(b);
     }
-    tasksBox.replaceChildren();
-    const withTask = items.filter((x) => x.hasTask);
-    if (!withTask.length) { const p = document.createElement('p'); p.className = 'lab-empty'; p.textContent = 'Aucune tâche. Créez un rendez-vous avec un projet.'; tasksBox.append(p); }
-    for (const it of withTask) {
-      const row = document.createElement('div'); row.className = 'trow' + (it.done ? ' done' : ''); row.dataset.id = it.id;
-      const box = document.createElement('input'); box.type = 'checkbox'; box.className = 'box' + (it.done ? ' on' : ''); box.checked = it.done;
-      box.setAttribute('aria-label', `Marquer « ${it.title} » terminée`);
-      box.addEventListener('change', () => {
-        it.done = box.checked; render();
-        flash(cal.querySelector(`.ev[data-id="${it.id}"]`));
-        say(it.done ? (it.hasEvent ? 'Tâche terminée : le rendez-vous reçoit son ✓ dans l\'agenda.' : 'Tâche terminée.') : 'Tâche rouverte : le ✓ est retiré du rendez-vous.');
-      });
-      const body = document.createElement('div');
-      const ttl = document.createElement('div'); ttl.className = 'ttl'; ttl.textContent = it.title;
-      const tags = document.createElement('div'); tags.className = 'tags';
-      const tag = (text, cls) => { const s = document.createElement('span'); s.className = 'tag' + (cls ? ' ' + cls : ''); s.textContent = text; tags.append(s); };
-      tag(it.project);
-      if (it.dated) tag(`${days[it.day]} ${timeText(it)}`, 'b'); else tag('Sans échéance', 'w');
-      tag(`Temps estimé ${it.dur >= 60 ? Math.floor(it.dur / 60) + ' h' : ''}${it.dur % 60 ? ' ' + (it.dur % 60) + ' min' : ''}`.replace('  ', ' '));
-      tag(it.resp);
-      body.append(ttl, tags);
-      const del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = '×';
-      del.setAttribute('aria-label', `Supprimer la tâche « ${it.title} »`);
-      del.addEventListener('click', () => {
-        const hadEvent = it.hasEvent;
-        items = items.filter((x) => x !== it); if (selected === it.id) selected = null; render();
-        say(hadEvent ? 'Tâche supprimée dans Asana : son rendez-vous part à la corbeille de Google.' : 'Tâche supprimée.');
-      });
-      row.append(box, body, del);
-      tasksBox.append(row);
-    }
-    $('labMove').disabled = $('labDelEv').disabled = selected === null;
+    renderTasks();
   }
 
-  $('labForm').addEventListener('submit', (e) => {
+  function startDrag(e, it, b) {
+    if (it.ghost || e.button > 0) return;
     e.preventDefault();
-    const title = $('labTitle').value.trim() || '(Sans titre)';
-    const it = { id: nextId++, title, day: +$('labDay').value, hour: +$('labHour').value, dur: +$('labDur').value,
-      project: $('labProj').value, resp: $('labResp').value, hasEvent: true, done: false, dated: true };
-    if (it.hour * 60 + it.dur > 14 * 60) it.dur = 14 * 60 - it.hour * 60;
-    it.hasTask = Boolean(it.project);
-    items.push(it); selected = null; render();
-    flash(cal.querySelector(`.ev[data-id="${it.id}"]`));
-    flash(tasksBox.querySelector(`.trow[data-id="${it.id}"]`));
-    say(it.hasTask ? `Tâche créée dans « ${it.project} », avec ses heures, sa durée et son responsable.` : 'Rendez-vous créé, sans tâche : aucun projet choisi.');
-  });
+    const resize = e.target.classList.contains('grip');
+    const x0 = e.clientX, y0 = e.clientY, start0 = it.start, end0 = it.end, day0 = it.day;
+    let moved = false;
+    b.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const dy = ev.clientY - y0, dx = ev.clientX - x0;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      moved = true; b.classList.add('drag'); closeDlg();
+      const dMin = Math.round(dy / H * 60 / SNAP) * SNAP;
+      if (resize) {
+        it.end = Math.min(LAST * 60 + 60, Math.max(start0 + SNAP * 2, end0 + dMin));
+      } else {
+        const len = end0 - start0;
+        it.start = Math.min(LAST * 60 + 60 - len, Math.max(FIRST * 60, start0 + dMin)); it.end = it.start + len;
+        it.day = Math.min(2, Math.max(0, day0 + Math.round(dx / colW())));
+      }
+      Object.assign(b.style, { left: `${GUT + it.day * colW() + 2}px`, top: `${yOf(it.start) + 1}px`, height: `${Math.max(22, (it.end - it.start) / 60 * H - 3)}px` });
+      b.querySelector('small').textContent = span(it);
+    };
+    const up = () => {
+      b.removeEventListener('pointermove', move); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up);
+      if (!moved) { openDetail(it); return; }
+      const changed = it.start !== start0 || it.end !== end0 || it.day !== day0;
+      // Durée changée dans l'agenda : le temps estimé de la tâche suit (comme l'extension).
+      if (resize && changed) it.estimate = (it.end - it.start) / 60;
+      render();
+      if (!changed) return;
+      flashEvent(it.id);
+      if (it.hasTask) { flashTask(it.id); say(resize ? `Durée changée à ${durText(it.end - it.start)} : l'échéance et le temps estimé suivent dans Asana.` : `Rendez-vous déplacé au ${DAYS[it.day]}, ${hm(it.start)} : l'échéance suit dans Asana.`); }
+      else say(resize ? 'Durée changée.' : 'Rendez-vous déplacé.');
+    };
+    b.addEventListener('pointermove', move); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  }
 
-  $('labMove').addEventListener('click', () => {
-    const it = items.find((x) => x.id === selected); if (!it) return;
-    it.hour = it.hour * 60 + it.dur + 60 > 14 * 60 ? FIRST_HOUR : it.hour + 1;
-    render();
-    flash(cal.querySelector(`.ev[data-id="${it.id}"]`)); flash(tasksBox.querySelector(`.trow[data-id="${it.id}"]`));
-    say(it.hasTask ? `Rendez-vous déplacé à ${fmt(it.hour, 0)} : l'échéance suit dans Asana.` : `Rendez-vous déplacé à ${fmt(it.hour, 0)}.`);
-  });
+  // Clic ou double-clic sur une case vide : fenêtre de création (comme Google Agenda).
+  function onGrid(e) {
+    if (dlg) { closeDlg(); if (e.type === 'click') return; }
+    const r = cal.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x < GUT || y < TOP) return;
+    const day = Math.min(2, Math.floor((x - GUT) / colW()));
+    const start = Math.min(LAST * 60, Math.max(FIRST * 60, Math.floor(minOf(y) / 30) * 30));
+    const it = { id: nextId++, title: '', day, start, end: start + 60, project: '', section: '', resp: PEOPLE[0], prio: 'Aucune', done: false, hasEvent: true, hasTask: false, dated: true, agenda: 'Studio', ghost: true };
+    items.push(it); render(); openCreate(it);
+  }
+  grid.addEventListener('click', onGrid);
+  grid.addEventListener('dblclick', onGrid);
 
-  $('labDelEv').addEventListener('click', () => {
-    const it = items.find((x) => x.id === selected); if (!it) return;
-    selected = null;
-    if (it.hasTask) { it.hasEvent = false; it.dated = false; } else items = items.filter((x) => x !== it);
-    render();
-    flash(tasksBox.querySelector(`.trow[data-id="${it.id}"]`));
-    say(it.hasTask ? 'Rendez-vous supprimé : la tâche reste dans Asana, sans échéance.' : 'Rendez-vous supprimé.');
-  });
+  function place(box, it) {
+    const w = win.clientWidth, dw = Math.min(360, w - 16);
+    const evLeft = GUT + it.day * colW(), right = evLeft + colW() + 8;
+    const left = right + dw <= w - 8 ? right : (evLeft - dw - 8 >= 8 ? evLeft - dw - 8 : (w - dw) / 2);
+    box.style.left = `${Math.max(8, left)}px`;
+    box.style.top = `${Math.max(48, Math.min(yOf(it.start) + 40, 40 + cal.clientHeight - 300))}px`;
+  }
+  function closeDlg() {
+    if (!dlg) return;
+    const { box, it, kind } = dlg; dlg = null; box.remove();
+    if (kind === 'create' && it.ghost) { items = items.filter((x) => x !== it); render(); }
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg) closeDlg(); });
+  document.addEventListener('pointerdown', (e) => { if (dlg && !dlg.box.contains(e.target) && !cal.contains(e.target)) closeDlg(); });
 
+  const row = (label, control) => { const id = 'lab-' + Math.random().toString(36).slice(2, 8); control.id = id; return el('div', { className: 'lrow' }, el('label', { htmlFor: id, textContent: label }), control); };
+  const select = (opts, value) => { const s = el('select'); for (const o of opts) s.append(new Option(o.label ?? o, o.value ?? o)); s.value = value; return s; };
+
+  // Lignes ajoutées par l'extension : Projet Asana puis, une fois un projet choisi, ses champs.
+  function pickerRows(it, { linked } = {}) {
+    const wrap = el('div', { className: 'lpick' });
+    const proj = select([{ label: linked ? 'Inchangé' : 'Aucun – ne pas créer de tâche', value: '' }, ...PROJECTS], '');
+    if (linked) proj.value = '';
+    const extra = el('div', { style: 'display:grid;gap:8px' });
+    const fill = () => {
+      extra.replaceChildren();
+      const p = proj.value; if (!p || linked) return;
+      const sec = select(SECTIONS[p], SECTIONS[p][0]);
+      const kind = select(['Tâche', 'Sous-tâche'], 'Tâche');
+      const resp = select(PEOPLE.map((n) => ({ label: `${n} (${n.split(' ')[0].toLowerCase()}@studio.ca)`, value: n })), it.resp);
+      const est = el('input', { type: 'text', value: String((it.end - it.start) / 60).replace('.', ','), inputMode: 'decimal' });
+      const prio = select(PRIOS, 'Aucune');
+      extra.append(row('Section', sec), row('Créer comme', kind), row('Responsable', resp), row('Durée estimée (h)', est), row('L&M Priorité', prio));
+      wrap._fields = { sec, kind, resp, est, prio };
+    };
+    proj.addEventListener('change', fill);
+    wrap.append(row('Projet Asana', proj), extra);
+    wrap._proj = proj;
+    return wrap;
+  }
+
+  function openCreate(it) {
+    closeDlg();
+    const title = el('input', { className: 'ldlg-title', placeholder: 'Ajouter un titre', maxLength: 60 });
+    title.setAttribute('aria-label', 'Titre');
+    const picker = pickerRows(it);
+    const save = el('button', { type: 'submit', className: 'lab-btn primary', textContent: 'Enregistrer' });
+    const form = el('form', { className: 'ldlg-body' },
+      title,
+      el('div', { className: 'ldlg-tabs' }, el('span', { className: 'on', textContent: 'Événement' }), el('span', { textContent: 'Tâche' }), el('span', { textContent: 'Absent du bureau' })),
+      el('div', { className: 'ldlg-when', textContent: `${DAYS[it.day]} · ${span(it)}` }, el('small', { textContent: 'Agenda : Studio' })),
+      picker,
+      el('div', { className: 'ldlg-foot' }, el('button', { type: 'button', className: 'lab-btn link', textContent: 'Autres options' }), save));
+    const x = el('button', { type: 'button', className: 'ldlg-x', textContent: '×' }); x.setAttribute('aria-label', 'Fermer');
+    x.addEventListener('click', closeDlg);
+    title.addEventListener('input', () => { it.title = title.value; const b = cal.querySelector(`.ev[data-id="${it.id}"] b`); if (b) b.textContent = title.value || '(Sans titre)'; });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      it.title = title.value.trim() || '(Sans titre)'; it.ghost = false;
+      const p = picker._proj.value;
+      if (p) {
+        const f = picker._fields;
+        const hours = parseFloat(f.est.value.replace(',', '.'));
+        Object.assign(it, { hasTask: true, project: p, section: f.sec.value, resp: f.resp.value, prio: f.prio.value, estimate: Number.isFinite(hours) && hours > 0 ? hours : null, subtask: f.kind.value === 'Sous-tâche' });
+      }
+      dlg = null; form.closest('.ldlg').remove(); render(); flashEvent(it.id);
+      if (it.hasTask) { flashTask(it.id); toast(`Tâche créée : ${it.title}`); say(`Tâche créée dans « ${it.project} », section « ${it.section} », avec ses heures, sa durée et son responsable.`); }
+      else say('Rendez-vous créé, sans tâche : aucun projet choisi.');
+    });
+    const box = el('div', { className: 'ldlg', role: 'dialog' }, el('div', { className: 'ldlg-top' }, x), form);
+    box.setAttribute('aria-label', 'Nouvel événement');
+    win.append(box); place(box, it); dlg = { box, it, kind: 'create' };
+    title.focus();
+  }
+
+  function openDetail(it) {
+    closeDlg();
+    const x = el('button', { type: 'button', className: 'ldlg-x', textContent: '×' }); x.setAttribute('aria-label', 'Fermer'); x.addEventListener('click', closeDlg);
+    const trash = el('button', { type: 'button', className: 'ldlg-x', textContent: '🗑' }); trash.setAttribute('aria-label', 'Supprimer le rendez-vous');
+    trash.addEventListener('click', () => { closeDlg(); deleteEvent(it); });
+    const body = el('div', { className: 'ldlg-body' },
+      el('div', { className: 'ldlg-title', style: 'border:0', textContent: (it.done ? '✓ ' : '') + it.title }),
+      el('div', { className: 'ldlg-when', textContent: `${DAYS[it.day]} · ${span(it)}` }, el('small', { textContent: 'Agenda : Studio' })));
+    if (it.hasTask) {
+      const done = el('button', { type: 'button', className: 'lab-btn', textContent: it.done ? 'Rouvrir' : 'Marquer terminée' });
+      done.addEventListener('click', () => { setDone(it, !it.done); closeDlg(); });
+      body.append(el('div', { className: 'linked' }, el('span', {}, 'Tâche liée : ', el('b', { textContent: it.title })), done));
+      const picker = pickerRows(it, { linked: true });
+      picker._proj.addEventListener('change', () => {
+        const p = picker._proj.value; if (!p || p === it.project) return;
+        it.project = p; it.section = SECTIONS[p][0]; renderTasks(); flashTask(it.id);
+        say(`Tâche déplacée dans « ${p} » (elle n'est jamais supprimée).`);
+      });
+      body.append(picker);
+    } else {
+      const picker = pickerRows(it);
+      picker._proj.addEventListener('change', () => {
+        const p = picker._proj.value; if (!p) return;
+        Object.assign(it, { hasTask: true, project: p, section: SECTIONS[p][0] });
+        closeDlg(); renderTasks(); flashTask(it.id); toast(`Tâche créée : ${it.title}`);
+        say(`Rendez-vous existant relié : tâche créée dans « ${p} ».`);
+      });
+      body.append(picker);
+    }
+    const box = el('div', { className: 'ldlg', role: 'dialog' }, el('div', { className: 'ldlg-top' }, trash, x), body);
+    box.setAttribute('aria-label', 'Détail du rendez-vous');
+    win.append(box); place(box, it); dlg = { box, it, kind: 'detail' };
+    x.focus();
+  }
+
+  function deleteEvent(it) {
+    if (it.hasTask) { it.hasEvent = false; it.dated = false; it.agenda = ''; render(); flashTask(it.id); say('Rendez-vous supprimé : la tâche reste dans Asana, sans échéance ni agenda.'); }
+    else { items = items.filter((x) => x !== it); render(); say('Rendez-vous supprimé.'); }
+  }
+  function setDone(it, done) {
+    it.done = done; render(); flashEvent(it.id); flashTask(it.id);
+    say(done ? (it.hasEvent ? 'Tâche terminée : le rendez-vous reçoit son ✓.' : 'Tâche terminée.') : 'Tâche rouverte : le ✓ est retiré du rendez-vous.');
+  }
+
+  // --- Asana ----------------------------------------------------------------------------
+  function renderTasks() {
+    tasksBox.replaceChildren();
+    const list = items.filter((x) => x.hasTask);
+    if (!list.length) tasksBox.append(el('p', { className: 'lab-empty', textContent: 'Aucune tâche. Créez un rendez-vous avec un projet, ou ajoutez une tâche.' }));
+    for (const it of list) {
+      const box = el('input', { type: 'checkbox', className: 'box' + (it.done ? ' on' : ''), checked: it.done });
+      box.setAttribute('aria-label', `Marquer « ${it.title} » terminée`);
+      box.addEventListener('change', () => setDone(it, box.checked));
+      const ttl = el('div', { className: 'ttl', textContent: it.title, contentEditable: 'true', spellcheck: false });
+      ttl.setAttribute('aria-label', 'Nom de la tâche');
+      ttl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ttl.blur(); } });
+      ttl.addEventListener('blur', () => {
+        const v = ttl.textContent.trim(); if (!v || v === it.title) { ttl.textContent = it.title; return; }
+        it.title = v; render(); if (it.hasEvent) { flashEvent(it.id); say('Tâche renommée : le titre du rendez-vous suit.'); }
+      });
+      const tags = el('div', { className: 'tags' });
+      const tag = (t, c) => tags.append(el('span', { className: 'tag' + (c ? ' ' + c : ''), textContent: t }));
+      tag(it.project + (it.subtask ? ' › sous-tâche' : ''));
+      if (it.dated) tag(`${SHORT[it.day]} ${span(it)}`, 'b'); else tag('Sans échéance', 'w');
+      tag(`Temps estimé ${durText(Math.round((it.estimate ?? (it.end - it.start) / 60) * 60))}`);
+      tag(it.resp); if (it.prio && it.prio !== 'Aucune') tag(it.prio);
+      const agenda = select([{ label: '—', value: '' }, 'Studio', 'Chantiers'], it.hasEvent ? (it.agenda || 'Studio') : '');
+      agenda.setAttribute('aria-label', 'Agenda');
+      agenda.addEventListener('change', () => {
+        if (!agenda.value) { it.agenda = ''; say('Agenda retiré : par sécurité, le rendez-vous reste dans l\'agenda (réglage par défaut).'); return; }
+        it.agenda = agenda.value;
+        if (!it.dated) { Object.assign(it, { day: 1, start: 840, end: 900, dated: true }); }
+        if (!it.hasEvent) { it.hasEvent = true; render(); flashEvent(it.id); flashTask(it.id); say(`Agenda « ${it.agenda} » choisi dans Asana : le rendez-vous apparaît à l'heure de l'échéance.`); }
+        else say(`Rendez-vous déplacé dans l'agenda « ${it.agenda} ».`);
+      });
+      const del = el('button', { type: 'button', className: 'del', textContent: '×' });
+      del.setAttribute('aria-label', `Supprimer la tâche « ${it.title} »`);
+      del.addEventListener('click', () => {
+        const had = it.hasEvent; items = items.filter((x) => x !== it); closeDlg(); render();
+        say(had ? 'Tâche supprimée dans Asana : son rendez-vous part à la corbeille de Google.' : 'Tâche supprimée.');
+      });
+      const r = el('div', { className: 'trow' + (it.done ? ' done' : '') }, box, el('div', {}, ttl, tags), agenda, del);
+      r.dataset.id = it.id;
+      tasksBox.append(r);
+    }
+  }
+
+  $('labAdd').addEventListener('click', () => {
+    const it = { id: nextId++, title: 'Nouvelle tâche', day: 2, start: 600, end: 660, project: 'Côté, bureau', section: 'Aménagement', resp: PEOPLE[2], prio: 'Aucune', done: false, hasEvent: false, hasTask: true, dated: true, agenda: '' };
+    items.push(it); render(); flashTask(it.id);
+    const t = tasksBox.querySelector(`.trow[data-id="${it.id}"] .ttl`); t.focus(); document.getSelection().selectAllChildren(t);
+    say('Tâche ajoutée dans Asana. Choisissez un agenda dans la colonne Agenda pour créer son rendez-vous.');
+  });
   $('labReset').addEventListener('click', reset);
-  new ResizeObserver(() => render()).observe(cal);
+  new ResizeObserver(() => { if (!document.querySelector('.ev.drag')) render(); }).observe(cal);
   reset();
 })();
 
