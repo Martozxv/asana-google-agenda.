@@ -81,6 +81,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
   });
 });
 
+// Jetons, secret client et clé du serveur : stockage réservé à l'extension, pas
+// aux scripts des pages (Chrome récent ; sinon le réglage par défaut reste).
+try {
+  chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch?.(() => {});
+} catch (error) {
+  // Réglage refusé par cette version de Chrome : rien ne change.
+}
+
 // --- Alarmes ---------------------------------------------------------------
 
 async function ensureAlarm(name, periodInMinutes) {
@@ -125,7 +133,6 @@ loadServerMode().then((active) => {
 
 const CALENDAR_ORIGIN = 'https://calendar.google.com';
 const ASANA_ORIGIN = 'https://app.asana.com';
-const PICKER_PROJECTS_MAX_AGE_MS = 10 * 60 * 1000;
 
 // Mode serveur : le serveur relit ses listes, puis sa copie locale est
 // reprise tout de suite (la page relit aussitôt projets et agendas).
@@ -202,6 +209,21 @@ const localActions = {
 
   calendar: {
     refreshLists: refreshListsAction('calendar'),
+    // R2 : projets récents de la liste « Projet Asana » (gardés ici, jamais lus par la page).
+    getRecentProjects: {
+      source: 'Google Agenda (page)',
+      run: async () => (await chrome.storage.local.get('recentProjectGids')).recentProjectGids || [],
+    },
+    rememberRecentProject: {
+      source: 'Google Agenda (page)',
+      run: async ({ projectGid }) => {
+        if (!isGid(projectGid)) throw new Error('Projet invalide.');
+        const { recentProjectGids = [] } = await chrome.storage.local.get('recentProjectGids');
+        const gids = [projectGid, ...recentProjectGids.filter((gid) => gid !== projectGid)].slice(0, 5);
+        await chrome.storage.local.set({ recentProjectGids: gids });
+        return gids;
+      },
+    },
     getProjectsForPicker: {
       source: 'Google Agenda (page)',
       run: async () => {
@@ -216,12 +238,9 @@ const localActions = {
             projects: view.asanaProjects || [],
           };
         }
-        const { asanaAuth, googleConnected, asanaProjects = [], asanaProjectsRefreshedAt = 0 } =
-          await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'asanaProjects', 'asanaProjectsRefreshedAt']);
-        // Liste ancienne : renvoyée tout de suite, rafraîchie en arrière-plan.
-        if (asanaAuth && Date.now() - asanaProjectsRefreshedAt > PICKER_PROJECTS_MAX_AGE_MS) {
-          refreshCache({ forceProjects: true }).catch((error) => logError('Asana', error));
-        }
+        const { asanaAuth, googleConnected, asanaProjects = [] } =
+          await chrome.storage.local.get(['asanaAuth', 'googleConnected', 'asanaProjects']);
+        // Liste ancienne : relue par refreshLists, que la page envoie à l'ouverture.
         return { asanaConnected: Boolean(asanaAuth), googleConnected: googleConnected === true, projects: asanaProjects };
       },
     },

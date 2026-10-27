@@ -61,14 +61,20 @@ async function refreshAll(options) {
 // fois par minute, sauf pour un projet affiché encore inconnu.
 const LISTS_REFRESH_MIN_MS = 60 * 1000;
 
+// Projets inconnus déjà relus une fois (archivés : jamais dans la liste) : pas
+// de nouvelle relecture complète à chaque ouverture.
+const listsRefreshedForUnknown = new Set();
+
 function listsRefreshAction() {
   return {
     source: 'Cache',
     run: async ({ projectGid } = {}) => {
       const { asanaProjects = [], asanaProjectsRefreshedAt = 0 } =
         await chrome.storage.local.get(['asanaProjects', 'asanaProjectsRefreshedAt']);
-      const unknownProject = isGid(projectGid) && !asanaProjects.some((project) => project.gid === projectGid);
+      const unknownProject = isGid(projectGid) && !listsRefreshedForUnknown.has(projectGid)
+        && !asanaProjects.some((project) => project.gid === projectGid);
       if (!unknownProject && Date.now() - asanaProjectsRefreshedAt < LISTS_REFRESH_MIN_MS) return false;
+      if (unknownProject) listsRefreshedForUnknown.add(projectGid);
       await refreshAll({ forceProjects: true });
       return true;
     },

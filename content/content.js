@@ -523,24 +523,22 @@
   // Jetons envoyés par cette page → { linked (tâche déjà liée), projectGid }.
   const sentTokens = new Map();
 
-  // R2 : 5 derniers projets enregistrés avec succès (chrome.storage.local, relus
-  // à chaque ouverture d'éditeur : un autre onglet a pu les changer).
-  const RECENT_KEY = 'recentProjectGids';
+  // R2 : 5 derniers projets enregistrés avec succès, gardés par le service worker
+  // (le stockage, qui contient aussi les jetons, n'est pas lisible depuis la page) ;
+  // relus à chaque ouverture d'éditeur : un autre onglet a pu les changer.
   let recentProjectGids = [];
 
   function loadRecentProjects() {
-    chrome.storage.local.get(RECENT_KEY).then((data) => {
-      recentProjectGids = Array.isArray(data[RECENT_KEY]) ? data[RECENT_KEY] : [];
+    send('getRecentProjects').then((gids) => {
+      recentProjectGids = Array.isArray(gids) ? gids : [];
       if (session?.picker && session.projectsState) fillPicker(session.picker.querySelector('#aga-asana-project'), session.projectsState);
     }).catch(() => {});
   }
 
   function rememberProject(projectGid) {
     if (!projectGid) return;
-    chrome.storage.local.get(RECENT_KEY).then((data) => {
-      const gids = Array.isArray(data[RECENT_KEY]) ? data[RECENT_KEY] : [];
-      recentProjectGids = [projectGid, ...gids.filter((gid) => gid !== projectGid)].slice(0, 5);
-      return chrome.storage.local.set({ [RECENT_KEY]: recentProjectGids });
+    send('rememberRecentProject', { projectGid }).then((gids) => {
+      if (Array.isArray(gids)) recentProjectGids = gids;
     }).catch(() => {});
   }
   const TOAST_MS = 6000;

@@ -780,6 +780,13 @@ async function syncPair(taskGid, candidate, pairs, context) {
   // Événement déjà introuvable partout, suppression pas encore confirmable :
   // seul son agenda est relu ; la recherche dans tous les agendas est refaite
   // au moment de confirmer (un déplacement est alors encore repéré).
+  // Recherche dans tous les agendas (déplacement dans Google) : seulement s'il
+  // reste assez d'appels (serveur) ; sinon au passage suivant, rien n'est conclu.
+  const budgetAllowsAllCalendars = async () => {
+    if (typeof self.syncBudgetLeft !== 'function') return true;
+    const { googleCalendars = [] } = await chrome.storage.local.get('googleCalendars');
+    return self.syncBudgetLeft() >= googleCalendars.length + 5;
+  };
   const awaitingDeletion = pair.pendingDeletion?.side === 'event'
     && Date.now() - pair.pendingDeletion.since < SYNC_DELETION_CONFIRM_MS;
   // Suppression à confirmer (D3) : recherche dans tous les agendas, puis
@@ -790,7 +797,7 @@ async function syncPair(taskGid, candidate, pairs, context) {
   }
   const located = pair.seriesId
     ? await locateOccurrence(taskGid, pair, listed, pairs, context)
-    : await locateEvent(pair, listed, { otherCalendars: !awaitingDeletion });
+    : await locateEvent(pair, listed, { otherCalendars: !awaitingDeletion && await budgetAllowsAllCalendars() });
   if (!located) {
     // Versions vues : l'événement annulé, encore listé quelques minutes, n'est
     // pas retraité à chaque passage ; la confirmation suit sa propre cadence
