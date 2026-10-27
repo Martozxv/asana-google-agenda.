@@ -327,7 +327,7 @@ p { margin: 0; }
             <div class="pbtn" id="hSave">Enregistrer<span class="flash" id="hSaveF"></span></div>
           </div>
           <div class="dd" id="hDD" style="left:478px;top:204px;width:250px">
-            <div>Aucun</div><div>Côté, bureau (AC)</div><div id="hOpt">Gendron, cuisine (MM)</div><div>Lavoie, sous-sol (MM)</div>
+            <div>Aucun</div><div>Côté, bureau</div><div id="hOpt">Gendron, cuisine</div><div>Lavoie, sous-sol</div>
           </div>
           <div class="win" id="hAsana" style="left:766px;top:64px;width:410px;height:492px">
             <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Asana</span><span class="info">Gendron, cuisine</span></div>
@@ -655,8 +655,8 @@ p { margin: 0; }
     const ddOpen = p(t, 3.3, 3.5) * (1 - p(t, 4.1, 4.25));
     op(H.dd, ddOpen); H.dd.style.transform = `scaleY(${.9 + .1 * ddOpen})`; H.dd.style.transformOrigin = 'top';
     H.opt.classList.toggle('on', t > 3.75);
-    H.proj.innerHTML = t > 4.1 ? 'Gendron, cuisine (MM)' : '<span class="ph">Aucun</span>';
-    H.resp.innerHTML = t > 4.3 ? 'Léa Côté (lea@studio-nord.ca)' : '<span class="ph">Inchangé</span>';
+    H.proj.innerHTML = t > 4.1 ? 'Gendron, cuisine' : '<span class="ph">Aucun</span>';
+    H.resp.innerHTML = t > 4.3 ? 'Léa Côté (lea@example.com)' : '<span class="ph">Inchangé</span>';
     flash(H.save, t, 4.75);
     cursor(H.cur, [[0, 470, 560], [.6, 380, 200], [1.4, 380, 200], [3.1, 560, 228], [3.3, 600, 236], [3.7, 600, 236], [3.9, 590, 284], [4.4, 590, 284], [4.7, 700, 360], [5.6, 720, 380], [6.4, 1010, 600]], t);
     op(H.cur, fadeAll * (1 - p(t, 5.6, 6.2)) + p(t, 0, .2) * 0);
@@ -907,7 +907,7 @@ p { margin: 0; }
       const p = proj.value; if (!p || linked) return;
       const sec = select(SECTIONS[p], SECTIONS[p][0]);
       const kind = select(['Tâche', 'Sous-tâche'], 'Tâche');
-      const resp = select(PEOPLE.map((n) => ({ label: `${n} (${n.split(' ')[0].toLowerCase()}@studio.ca)`, value: n })), it.resp);
+      const resp = select(PEOPLE.map((n) => ({ label: `${n} (${n.split(' ')[0].toLowerCase()}@example.com)`, value: n })), it.resp);
       const est = el('input', { type: 'text', value: String((it.end - it.start) / 60).replace('.', ','), inputMode: 'decimal' });
       const prio = select(PRIOS, 'Aucune');
       extra.append(row('Section', sec), row('Créer comme', kind), row('Responsable', resp), row('Durée estimée (h)', est), row('Priorité', prio));

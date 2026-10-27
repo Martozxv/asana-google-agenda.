@@ -1,0 +1,9 @@
+# En-têtes de sécurité servis par Netlify pour tout le site.
+# Script et styles en ligne : la page n'a qu'un fichier ; polices de Google Fonts ;
+# le formulaire « Nous écrire » envoie vers le site lui-même.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
