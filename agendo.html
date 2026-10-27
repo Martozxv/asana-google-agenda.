@@ -910,7 +910,7 @@ p { margin: 0; }
       const resp = select(PEOPLE.map((n) => ({ label: `${n} (${n.split(' ')[0].toLowerCase()}@studio.ca)`, value: n })), it.resp);
       const est = el('input', { type: 'text', value: String((it.end - it.start) / 60).replace('.', ','), inputMode: 'decimal' });
       const prio = select(PRIOS, 'Aucune');
-      extra.append(row('Section', sec), row('Créer comme', kind), row('Responsable', resp), row('Durée estimée (h)', est), row('L&M Priorité', prio));
+      extra.append(row('Section', sec), row('Créer comme', kind), row('Responsable', resp), row('Durée estimée (h)', est), row('Priorité', prio));
       wrap._fields = { sec, kind, resp, est, prio };
     };
     proj.addEventListener('change', fill);
