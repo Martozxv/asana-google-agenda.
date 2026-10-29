@@ -282,6 +282,9 @@ p { margin: 0; }
 @media (max-width: 520px) {
   .steps { grid-template-columns: minmax(0, 1fr); }
   .hero { padding-block: 116px 56px; }
+  /* the scenes are scaled down to fit the phone: enlarge the logos so they stay recognizable */
+  .scene .gc-ico { width: 32px; height: 32px; }
+  .scene .asana-logo { width: 153px; height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .replay { display: none; } }
 </style>
