@@ -93,6 +93,10 @@ p { margin: 0; }
 .tb { height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid rgba(255, 236, 214, .08); background: rgba(255, 236, 214, .025); }
 .tb .d { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 236, 214, .16); }
 .tb .app { margin-left: 10px; font: 500 13px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: #b6ab9d; }
+.tb .app.brand { display: inline-flex; align-items: center; gap: 8px; }
+.gc-ico { width: 16px; height: 16px; flex: none; background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQCAMAAAC5zwKfAAABDlBMVEUAAABAg/NChfUyeOcaaNIZZ9EZZtJAh+9BhfRChfQyeugZZ9IZZ9MYaM9ChfQZZ9JDg/IYaNNBg/NBhPIYZ9KJs/i40fuyvbimnFGgmlf////+5aH7vAT8vAXP4PyVuvhlnPZZlPVxo/fn7/7D2PuUuvmVuvnz9/6Is/hxo/agwvpalPXb6P2Vu/jc6P19q/jo8P7n8P59q/esyvpOjPWgwvl9qvfQ4PyhwvnE2ftOjfWsyvtmnPaJsvhNjPWtyvrE2Pswg6cyg62Au7iz3r/KvXr6hRD6ihAYgDgYgDgqmUk0qFN9eUL3KiX4KSX/ICAYgDgYgDgYgDgXgDkWgDYXgDkYgDgomEg1qFOCdUBZSPkrAAAAWnRSTlMAQJ+fn5BQIL/////PIM+/UECQoJ//////n////5///////////////////////////////////////////////6D//////5Cg///////PEEC/IM9QkJ+fn5/9kq+gAAABeElEQVR4Ae3VhVLEQBBFURwerivNursL7u4u//8jVFetBZsK0/jcWFlOPNP1wzKZunts1NvXqn/gVW5wCHYaHulodOwVcBwfBLmJl94kdMCRqRfgtB7Y/wKc0QNn/yVoQAPOORQ5XZbcKtBBiuY9lrwG/MWgzx8IhvxhahVx+HTAKAAu1uDiCSCpAaYAi+hLQwvMAMjGKZcHUGicrxZYLGGOuBBQpngIQEUHZLJIXAKoEvmBrEMTbFTjM6R4sk4iICsoEicA5qr+EIAFkgId4BZJGEznxMBivV4OAks5GbCRHwiJgnEABQkws9wQg0BGAAwBdeLCfIYyYDrMV7wCBEkAzFUArFb9vHFIgLw7J/ilFJPg1tZJBmRyo+qom3H5j4CbW5a2dxTt7lnafwEeHFo6OlZ0ctrZ2bkoyJ4kyJ4kyJ4kyJ4kyJ4kyJ4kyJ4kyJ4kyJ4cqPC6LuyDLz1Ll3ZBhdd1dW0PZE/Rze1dq/sHRY/smUw/tCdnzuasx0N6SQAAAABJRU5ErkJggg==) center / contain no-repeat; }
+.asana-logo { width: 72px; height: 14px; display: block; }
+.legal { flex-basis: 100%; font-size: 12px; }
 .tb .info { margin-left: auto; font-size: 14px; color: #b3a99c; }
 .days { position: absolute; top: 40px; left: 0; right: 0; height: 46px; display: flex; padding-left: 62px; }
 .days span { flex: 1; padding: 12px 0 0 14px; font-size: 15px; color: #b3a99c; }
@@ -295,6 +299,7 @@ p { margin: 0; }
   </div>
 </header>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="asanaLogo" viewBox="0 0 112 22"><path d="M108.202 16.703c.067.765.679 1.739 1.74 1.739h.62a.44.44 0 0 0 .438-.438V4.359h-.003a.437.437 0 0 0-.435-.414h-1.922a.437.437 0 0 0-.435.414h-.003v1.109c-1.178-1.452-3.035-2.055-4.897-2.055a7.667 7.667 0 0 0-7.665 7.67 7.668 7.668 0 0 0 7.665 7.672c1.862 0 3.892-.723 4.897-2.054v.002Zm-4.89-.633c-2.692 0-4.874-2.232-4.874-4.986 0-2.754 2.182-4.986 4.874-4.986 2.693 0 4.875 2.232 4.875 4.986 0 2.754-2.182 4.986-4.875 4.986ZM93.21 17.172v-7.06c0-3.981-2.51-6.666-6.51-6.666-1.91 0-3.476 1.105-4.029 2.055-.12-.743-.513-1.523-1.735-1.523h-.622a.439.439 0 0 0-.438.438v13.646h.003c.012.23.203.414.435.414h1.923c.029 0 .058-.004.086-.009.013-.002.024-.008.037-.011l.043-.013c.017-.008.032-.017.048-.026l.024-.013a.44.44 0 0 0 .053-.043l.01-.007a.434.434 0 0 0 .134-.292h.002v-8.06a3.87 3.87 0 0 1 3.868-3.871 3.87 3.87 0 0 1 3.868 3.87l.001 6.738v-.002l.002.018v1.307h.002c.013.23.203.414.435.414h1.923a.45.45 0 0 0 .086-.009c.011-.002.022-.007.033-.01.016-.004.032-.008.047-.014.016-.007.03-.016.045-.024l.027-.015a.49.49 0 0 0 .05-.04l.013-.01a.452.452 0 0 0 .049-.057l.003-.004a.434.434 0 0 0 .082-.23h.003v-.891ZM73.188 16.703c.067.765.68 1.739 1.74 1.739h.62c.24 0 .437-.197.437-.438V4.359h-.002a.438.438 0 0 0-.435-.414h-1.923a.438.438 0 0 0-.435.414h-.002v1.109c-1.178-1.452-3.035-2.055-4.898-2.055a7.667 7.667 0 0 0-7.664 7.67c0 4.237 3.431 7.672 7.664 7.672 1.863 0 3.892-.723 4.898-2.054v.002Zm-4.89-.633c-2.692 0-4.875-2.232-4.875-4.986 0-2.754 2.183-4.986 4.875-4.986s4.874 2.232 4.874 4.986c0 2.754-2.182 4.986-4.874 4.986ZM49.257 14.748c1.283.89 2.684 1.322 4.03 1.322 1.283 0 2.609-.665 2.609-1.823 0-1.546-2.89-1.787-4.705-2.405-1.815-.617-3.379-1.893-3.379-3.96 0-3.163 2.816-4.47 5.444-4.47 1.665 0 3.383.55 4.497 1.338.384.29.15.625.15.625l-1.063 1.52c-.12.17-.328.318-.628.133s-1.352-.93-2.956-.93c-1.603 0-2.57.74-2.57 1.66 0 1.1 1.256 1.447 2.727 1.823 2.562.691 5.357 1.522 5.357 4.666 0 2.786-2.604 4.508-5.483 4.508-2.181 0-4.038-.622-5.596-1.766-.324-.325-.098-.627-.098-.627l1.058-1.512c.216-.282.487-.184.606-.102ZM41.866 16.703c.068.765.68 1.739 1.74 1.739h.62a.44.44 0 0 0 .438-.438V4.359h-.003a.437.437 0 0 0-.435-.414h-1.922a.438.438 0 0 0-.435.414h-.003v1.109c-1.178-1.452-3.035-2.055-4.897-2.055a7.668 7.668 0 0 0-7.665 7.67c0 4.237 3.432 7.672 7.665 7.672 1.862 0 3.892-.723 4.897-2.054v.002Zm-4.89-.633c-2.692 0-4.874-2.232-4.874-4.986 0-2.754 2.182-4.986 4.875-4.986 2.692 0 4.874 2.232 4.874 4.986 0 2.754-2.182 4.986-4.874 4.986Z" fill="#FFFFFF"/><path d="M18.559 11.605a5.158 5.158 0 1 0 0 10.317 5.158 5.158 0 0 0 0-10.317Zm-13.401.001a5.158 5.158 0 1 0 0 10.315 5.158 5.158 0 0 0 0-10.315Zm11.858-6.448a5.158 5.158 0 1 1-10.316 0 5.158 5.158 0 0 1 10.316 0Z" fill="#F06A6A"/></symbol></svg>
 <main id="haut">
   <section class="hero concrete">
     <div class="wrap">
@@ -309,7 +314,7 @@ p { margin: 0; }
         <i></i><i></i><i></i><i></i>
         <div class="stage" style="width:1200px;height:620px">
           <div class="win" style="left:24px;top:24px;width:700px;height:572px">
-            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Google Agenda</span><span class="info">Octobre 2026</span></div>
+            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app brand"><span class="gc-ico" aria-hidden="true"></span>Google Agenda</span><span class="info">Octobre 2026</span></div>
             <div class="days"><span>Lun.<b>27</b></span><span>Mar.<b>28</b></span><span>Mer.<b>29</b></span></div>
             <div class="grid"></div>
             <div class="vl" style="left:62px"></div><div class="vl" style="left:274px"></div><div class="vl" style="left:487px"></div>
@@ -330,7 +335,7 @@ p { margin: 0; }
             <div>Aucun</div><div>Côté, bureau</div><div id="hOpt">Gendron, cuisine</div><div>Lavoie, sous-sol</div>
           </div>
           <div class="win" id="hAsana" style="left:766px;top:64px;width:410px;height:492px">
-            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Asana</span><span class="info">Gendron, cuisine</span></div>
+            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app brand" role="img" aria-label="Asana"><svg class="asana-logo" aria-hidden="true"><use href="#asanaLogo"/></svg></span><span class="info">Gendron, cuisine</span></div>
             <div class="trow done" style="top:40px"><span class="box on"></span><div><div class="ttl">Envoyer la soumission révisée</div><div class="tags"><span class="tag">24 oct.</span></div></div></div>
             <div class="trow" id="hTask" style="top:106px"><span class="box"></span><div><div class="ttl">Visite de chantier, Gendron</div>
               <div class="tags"><span class="tag b" id="hT1">28 oct. 10:00–11:30</span><span class="tag w" id="hT2">Temps estimé 1 h 30</span><span class="tag" id="hT3">Léa Côté</span><span class="tag" id="hT4">GCAL-ID lié</span></div></div><span class="flash warm" id="hTaskF"></span></div>
@@ -364,7 +369,7 @@ p { margin: 0; }
             <div class="stage" style="width:680px;height:420px">
               <div class="scene-cap" style="left:28px;top:24px">Créer comme : sous-tâche</div>
               <div class="win" style="left:28px;top:52px;width:250px;height:150px">
-                <div class="tb"><span class="app">Rendez-vous</span></div>
+                <div class="tb"><span class="app brand"><span class="gc-ico" aria-hidden="true"></span>Rendez-vous</span></div>
                 <div class="ev" style="left:14px;top:54px;width:222px;height:80px"><b>Mesures du plancher</b><small>Jeu. 30, 9:00–10:00</small><span class="flash" id="aEvF"></span></div>
               </div>
               <div class="pop" style="left:28px;top:220px;width:250px;height:150px">
@@ -372,7 +377,7 @@ p { margin: 0; }
                 <div class="prow" style="grid-template-columns:96px minmax(0,1fr)"><label>Sous-tâche de</label><div class="sel" id="aParent"><span class="ph">Choisir…</span></div></div>
               </div>
               <div class="win" style="left:318px;top:52px;width:336px;height:330px">
-                <div class="tb"><span class="app">Asana</span><span class="info">Lavoie, salle de bain</span></div>
+                <div class="tb"><span class="app brand" role="img" aria-label="Asana"><svg class="asana-logo" aria-hidden="true"><use href="#asanaLogo"/></svg></span><span class="info">Lavoie, salle de bain</span></div>
                 <div class="trow" style="top:40px"><span class="box"></span><div><div class="ttl">Rénovation salle de bain</div><div class="tags"><span class="tag">2 sous-tâches</span></div></div><span class="flash warm" id="aParF"></span></div>
                 <div class="trow" style="top:106px;padding-left:44px"><span class="box"></span><div><div class="ttl">Choix des carreaux</div></div></div>
                 <div class="trow" id="aNew" style="top:152px;padding-left:44px"><span class="box"></span><div><div class="ttl">Mesures du plancher</div><div class="tags"><span class="tag b">30 oct. 9:00</span><span class="tag w">Temps estimé 1 h</span></div></div><span class="flash warm" id="aNewF"></span></div>
@@ -393,12 +398,12 @@ p { margin: 0; }
           <div class="shot concrete"><div class="scene sheet" id="sAg" role="img" aria-label="Animation : dans Asana, l'agenda Chantiers est choisi pour une tâche, et le rendez-vous apparaît dans Google Agenda à l'heure de l'échéance."><i></i><i></i><i></i><i></i>
             <div class="stage" style="width:680px;height:420px">
               <div class="win" style="left:28px;top:40px;width:360px;height:250px">
-                <div class="tb"><span class="app">Asana</span><span class="info">Colonne Agenda</span></div>
+                <div class="tb"><span class="app brand" role="img" aria-label="Asana"><svg class="asana-logo" aria-hidden="true"><use href="#asanaLogo"/></svg></span><span class="info">Colonne Agenda</span></div>
                 <div class="trow" style="top:40px;grid-template-columns:20px minmax(0,1fr) 120px"><span class="box"></span><div><div class="ttl">Remise des plans</div><div class="tags"><span class="tag">31 oct. 14:00</span></div></div><div class="sel" id="bCell" style="font-size:13px;align-self:start"><span class="ph">—</span></div><span class="flash warm" id="bCellF"></span></div>
               </div>
               <div class="dd" id="bDD" style="left:250px;top:120px;width:150px"><div>Studio</div><div id="bOpt">Chantiers</div><div>Livraisons</div></div>
               <div class="win" style="left:412px;top:40px;width:240px;height:350px">
-                <div class="tb"><span class="app">Agenda</span><span class="info">Ven. 31</span></div>
+                <div class="tb"><span class="app brand"><span class="gc-ico" aria-hidden="true"></span>Agenda</span><span class="info">Ven. 31</span></div>
                 <div class="grid" style="top:40px"></div>
                 <div class="hr" style="top:40px;width:40px">12 h</div><div class="hr" style="top:104px;width:40px">13 h</div><div class="hr" style="top:168px;width:40px">14 h</div><div class="hr" style="top:232px;width:40px">15 h</div><div class="hr" style="top:296px;width:40px">16 h</div>
                 <div class="ev" id="bEv" style="left:50px;top:170px;width:180px;height:62px"><b>Projet Lavoie – Remise des plans</b><small>14:00</small><span class="flash" id="bEvF"></span></div>
@@ -420,14 +425,14 @@ p { margin: 0; }
           <div class="shot concrete"><div class="scene sheet" id="sBoth" role="img" aria-label="Animation : un rendez-vous glissé de 10 h à 13 h met à jour l'échéance Asana, puis la tâche cochée terminée ajoute un crochet au rendez-vous."><i></i><i></i><i></i><i></i>
             <div class="stage" style="width:680px;height:420px">
               <div class="win" style="left:28px;top:40px;width:270px;height:350px">
-                <div class="tb"><span class="app">Agenda</span><span class="info">Mar. 28</span></div>
+                <div class="tb"><span class="app brand"><span class="gc-ico" aria-hidden="true"></span>Agenda</span><span class="info">Mar. 28</span></div>
                 <div class="grid" style="top:40px"></div>
                 <div class="hr" style="top:40px;width:40px">10 h</div><div class="hr" style="top:104px;width:40px">11 h</div><div class="hr" style="top:168px;width:40px">12 h</div><div class="hr" style="top:232px;width:40px">13 h</div><div class="hr" style="top:296px;width:40px">14 h</div>
                 <div class="ghost" id="cGhost" style="left:52px;top:42px;width:206px;height:62px"></div>
                 <div class="ev" id="cEv" style="left:52px;top:42px;width:206px;height:62px"><b id="cEvT">Appel avec la cliente</b><small id="cEvS">10:00–11:00</small><span class="flash" id="cEvF"></span></div>
               </div>
               <div class="win" style="left:330px;top:40px;width:322px;height:200px">
-                <div class="tb"><span class="app">Asana</span><span class="info">Gendron, cuisine</span></div>
+                <div class="tb"><span class="app brand" role="img" aria-label="Asana"><svg class="asana-logo" aria-hidden="true"><use href="#asanaLogo"/></svg></span><span class="info">Gendron, cuisine</span></div>
                 <div class="trow" style="top:40px"><span class="box" id="cBox"></span><div><div class="ttl" id="cTtl">Appel avec la cliente</div><div class="tags"><span class="tag b" id="cDue">28 oct. 10:00</span></div></div><span class="flash warm" id="cTaskF"></span></div>
               </div>
               <div class="scene-cap" id="cCap" style="left:330px;top:270px">Échéance mise à jour</div>
@@ -447,7 +452,7 @@ p { margin: 0; }
           <div class="shot concrete"><div class="scene sheet" id="sDel" role="img" aria-label="Animation : un rendez-vous effacé dans Google Agenda laisse la tâche dans Asana sans échéance ; une tâche supprimée dans Asana retire son rendez-vous de l'agenda."><i></i><i></i><i></i><i></i>
             <div class="stage" style="width:680px;height:420px">
               <div class="win" style="left:28px;top:40px;width:270px;height:350px">
-                <div class="tb"><span class="app">Agenda</span><span class="info">Mer. 29</span></div>
+                <div class="tb"><span class="app brand"><span class="gc-ico" aria-hidden="true"></span>Agenda</span><span class="info">Mer. 29</span></div>
                 <div class="grid" style="top:40px"></div>
                 <div class="hr" style="top:40px;width:40px">10 h</div><div class="hr" style="top:104px;width:40px">11 h</div><div class="hr" style="top:168px;width:40px">12 h</div><div class="hr" style="top:232px;width:40px">13 h</div><div class="hr" style="top:296px;width:40px">14 h</div>
                 <div class="ev" id="dEv1" style="left:52px;top:42px;width:206px;height:62px"><b>Visite chez Lavoie</b><small>10:00–11:00</small></div>
@@ -457,7 +462,7 @@ p { margin: 0; }
                 <div class="toast" id="dToast" style="left:44px;top:308px;font-size:13px">Événement supprimé</div>
               </div>
               <div class="win" style="left:330px;top:40px;width:322px;height:260px">
-                <div class="tb"><span class="app">Asana</span><span class="info">Lavoie, sous-sol</span></div>
+                <div class="tb"><span class="app brand" role="img" aria-label="Asana"><svg class="asana-logo" aria-hidden="true"><use href="#asanaLogo"/></svg></span><span class="info">Lavoie, sous-sol</span></div>
                 <div class="trow" style="top:40px"><span class="box"></span><div><div class="ttl">Visite chez Lavoie</div><div class="tags"><span class="tag b" id="dDue1">29 oct. 10:00</span><span class="tag w" id="dNo1">Sans échéance</span></div></div><span class="flash warm" id="dT1F"></span></div>
                 <div class="trow" id="dRow2" style="top:110px"><span class="box"></span><div><div class="ttl">Réunion de chantier</div><div class="tags"><span class="tag b">29 oct. 13:00</span></div></div><span class="flash warm" id="dT2F"></span></div>
               </div>
@@ -480,7 +485,7 @@ p { margin: 0; }
       </div>
       <div class="lab">
         <div class="win" id="labCalWin">
-          <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Google Agenda</span><span class="info">Octobre 2026</span></div>
+          <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app brand"><span class="gc-ico" aria-hidden="true"></span>Google Agenda</span><span class="info">Octobre 2026</span></div>
           <div class="lab-body" id="labCal" aria-label="Agenda d'essai : cliquez sur une case vide pour créer un rendez-vous">
             <div class="days"><span>Lun.<b>27</b></span><span>Mar.<b>28</b></span><span>Mer.<b>29</b></span></div>
             <div class="grid" id="labGrid"></div>
@@ -489,7 +494,7 @@ p { margin: 0; }
         </div>
         <div>
           <div class="win">
-            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app">Asana</span><span class="info">Mes tâches</span></div>
+            <div class="tb"><span class="d"></span><span class="d"></span><span class="d"></span><span class="app brand" role="img" aria-label="Asana"><svg class="asana-logo" aria-hidden="true"><use href="#asanaLogo"/></svg></span><span class="info">Mes tâches</span></div>
             <div class="lab-colhead"><span></span><span>Nom de la tâche</span><span>Agenda</span><span></span></div>
             <div class="lab-tasks" id="labTasks"></div>
             <button type="button" class="lab-btn lab-add" id="labAdd">+ Ajouter une tâche</button>
@@ -521,8 +526,8 @@ p { margin: 0; }
           <div class="win" style="left:60px;top:266px;width:140px;height:48px"><div class="tb" style="height:46px;border:0"><span class="app">iPhone</span></div></div>
           <div class="win" style="left:510px;top:150px;width:80px;height:80px;display:grid;place-items:center;color:#f1ebe3"><span class="mark" style="width:30px;height:30px;border-width:3px"></span></div>
           <div class="scene-cap" style="left:494px;top:250px">Serveur Agendo</div>
-          <div class="win" style="left:890px;top:84px;width:170px;height:52px"><div class="tb" style="height:50px;border:0"><span class="app">Google Agenda</span></div></div>
-          <div class="win" style="left:890px;top:244px;width:170px;height:52px"><div class="tb" style="height:50px;border:0"><span class="app">Asana</span></div></div>
+          <div class="win" style="left:890px;top:84px;width:170px;height:52px"><div class="tb" style="height:50px;border:0"><span class="app brand"><span class="gc-ico" aria-hidden="true"></span>Google Agenda</span></div></div>
+          <div class="win" style="left:890px;top:244px;width:170px;height:52px"><div class="tb" style="height:50px;border:0"><span class="app brand" role="img" aria-label="Asana"><svg class="asana-logo" aria-hidden="true"><use href="#asanaLogo"/></svg></span></div></div>
         </div>
       </div>
     </div>
@@ -591,6 +596,7 @@ p { margin: 0; }
         <span>© 2026 Agendo</span>
         <nav aria-label="Pied de page"><a href="#fonctions">Fonctions</a><a href="#garanties">Garanties</a><a href="#questions">Questions</a></nav>
         <span>Fait à Montréal</span>
+        <small class="legal">Google Agenda est une marque de commerce de Google LLC. Asana est une marque de commerce d'Asana, Inc. Agendo n'est affilié ni à Google ni à Asana.</small>
       </footer>
     </div>
   </section>
